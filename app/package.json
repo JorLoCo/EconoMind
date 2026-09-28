@@ -1,0 +1,39 @@
+{
+  "name": "economind",
+  "productName": "EconoMind",
+  "version": "1.0.0",
+  "description": "EconoMind - control de gastos y presupuestos, app de escritorio local",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node scripts/start.js",
+    "postinstall": "install-electron",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.economind.app",
+    "productName": "EconoMind",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    }
+  },
+  "dependencies": {
+    "sql.js": "^1.12.0"
+  },
+  "devDependencies": {
+    "electron": "^44.4.5",
+    "electron-builder": "^26.0.0"
+  }
+}

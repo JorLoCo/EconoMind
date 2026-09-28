@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EconoMind - Gestión de Presupuestos</title>
+    <link rel="stylesheet" href="css/economind.css">
+</head>
+<body>
+    <header>
+        <div class="logo">EconoMind</div>
+        <nav>
+            <a href="index.html">Inicio</a>
+            <a href="index.html#contacto">Contacto</a>
+            <a href="economind.html">EconoMind</a>
+            <div class="auth-buttons">
+                <button class="btn-login">Iniciar Sesión</button>
+                <button class="btn-register">Registrarse</button>
+            </div>
+        </nav>
+    </header>
+    
+    <main>
+        <h1>Gestión de Presupuestos</h1>
+        
+        <div class="content">
+            <div class="sidebar">
+                <h2 class="section-title">Cuentas</h2>
+                <select id="cuentasSelect" class="btn">
+                    <option value="">-- Selecciona una cuenta --</option>
+                </select>
+                <button class="btn" onclick="agregarCuenta()">Agregar Cuenta</button>
+                
+                <h2 class="section-title" style="margin-top: 30px;">Presupuestos</h2>
+                <select id="presupuestosSelect" class="btn">
+                    <option value="">-- Selecciona un presupuesto --</option>
+                </select>
+                <button class="btn" onclick="agregarPresupuesto()">Agregar Presupuesto</button>
+            </div>
+            
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Descripción</th>
+                            <th>Monto</th>
+                            <th>Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tablaTransacciones">
+                        <!-- Las transacciones se agregarán aquí dinámicamente -->
+                    </tbody>
+                </table>
+                
+                <div class="transaction-buttons">
+                    <button class="btn" onclick="mostrarModal('modalAgregar')">Agregar Transacción</button>
+                    <button class="btn" onclick="eliminarTransaccion()">Eliminar Transacción</button>
+                    <button class="btn" onclick="editarTransaccion()">Editar Transacción</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal para agregar transacciones -->
+    <div id="modalAgregar" class="modal">
+        <h3>Agregar Transacción</h3>
+        <input type="text" id="descripcion" placeholder="Descripción">
+        <input type="number" id="monto" placeholder="Monto">
+        <input type="date" id="fecha">
+        <button class="btn" onclick="guardarTransaccion()">Guardar</button>
+        <button class="btn" onclick="cerrarModal('modalAgregar')">Cerrar</button>
+    </div>
+
+    <script src="economind.js"></script>
+</body>
+</html>
