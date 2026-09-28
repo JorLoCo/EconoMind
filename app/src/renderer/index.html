@@ -10,137 +10,166 @@
     <header class="topbar">
         <div class="logo">EconoMind</div>
         <nav class="pestanas">
-            <button class="pestana activa" data-vista="presupuestos">Presupuestos</button>
+            <button class="pestana activa" data-vista="inicio">Inicio</button>
+            <button class="pestana" data-vista="cuentas">Cuentas</button>
+            <button class="pestana" data-vista="movimientos">Movimientos</button>
             <button class="pestana" data-vista="analisis">Análisis</button>
             <button class="pestana" data-vista="metas">Metas</button>
             <button class="pestana" data-vista="recurrentes">Recurrentes <span id="avisoRecurrentes" class="insignia" hidden></span></button>
         </nav>
-        <button class="btn btn-ghost" id="btnExportar" title="Guardar todas las transacciones en un archivo CSV que abre Excel">Exportar CSV</button>
-        <button class="btn btn-ghost" id="btnRespaldar" title="Guardar una copia de todos tus datos">Respaldar</button>
-        <button class="btn btn-ghost" id="btnCarpetaDatos" title="Abrir la carpeta donde se guardan tus datos">Mis datos</button>
+        <button class="btn btn-nuevo" id="btnNuevoMovimiento" title="Registrar un gasto, un ingreso o una transferencia (tecla N)">+ Movimiento</button>
+        <div class="menu-contenedor">
+            <button class="btn-topbar" id="btnMenuDatos" title="Tus datos: exportar, respaldar" aria-haspopup="true" aria-expanded="false">⚙</button>
+            <div class="menu" id="menuDatos" hidden>
+                <button data-accion="exportar">Exportar a Excel (CSV)<small>Todas tus transacciones en un archivo</small></button>
+                <button data-accion="respaldar">Crear respaldo<small>Una copia de todos tus datos</small></button>
+                <button data-accion="carpeta">Abrir carpeta de datos<small>Donde EconoMind guarda todo</small></button>
+            </div>
+        </div>
     </header>
 
     <div class="layout">
-        <aside class="sidebar" id="sidebar">
-            <section>
-                <div class="section-head">
-                    <h2>Cuentas</h2>
-                    <span class="acciones">
-                        <button class="btn btn-small btn-ghost" id="btnTransferir" title="Mover dinero entre cuentas y subcuentas">⇄ Transferir</button>
-                        <button class="btn btn-small" id="btnAgregarCuenta">+ Nueva</button>
-                    </span>
-                </div>
-                <ul id="listaCuentas" class="lista"></ul>
-            </section>
-
-            <section class="anidada" id="seccionSubcuentas" hidden>
-                <div class="section-head">
-                    <h2 id="tituloSeccionSubcuentas">Subcuentas</h2>
-                    <button class="btn-icono" id="btnAgregarSubcuenta" title="Nueva subcuenta">+</button>
-                </div>
-                <ul id="listaSubcuentas" class="lista"></ul>
-            </section>
-
-            <section class="anidada" id="seccionPresupuestos" hidden>
-                <div class="section-head">
-                    <h2 id="tituloSeccionPresupuestos">Presupuestos</h2>
-                    <button class="btn-icono" id="btnAgregarPresupuesto" title="Nuevo presupuesto">+</button>
-                </div>
-                <ul id="listaPresupuestos" class="lista"></ul>
-            </section>
+        <aside class="sidebar" id="sidebar" hidden>
+            <div class="section-head">
+                <h2>Cuentas</h2>
+                <button class="btn btn-small" id="btnAgregarCuenta">+ Nueva</button>
+            </div>
+            <ul id="listaCuentas" class="lista"></ul>
+            <div class="sidebar-total" id="pieCuentas" hidden><span>Total</span><strong id="totalCuentas"></strong></div>
         </aside>
 
-        <main class="contenido">
-            <!-- ======== Presupuestos ======== -->
-            <div id="vista-presupuestos" class="vista">
-                <div id="vacio" class="vacio">
+        <main class="contenido" id="contenido">
+            <!-- ======== Inicio ======== -->
+            <div id="vista-inicio" class="vista">
+                <div id="inicioVacio" class="bienvenida" hidden>
                     <h1>Bienvenido a EconoMind</h1>
-                    <p>Crea una cuenta y empieza a registrar tus gastos e ingresos.</p>
+                    <p class="muted">Así se organiza tu dinero:</p>
+                    <ol class="pasos">
+                        <li><strong>Cuentas</strong><span>Donde está tu dinero: tu banco, tu efectivo, tu tarjeta.</span></li>
+                        <li><strong>Subcuentas</strong><span>Divide una cuenta en partes (Renta, Viaje…). Cada una lleva sus propios movimientos y su saldo.</span></li>
+                        <li><strong>Presupuestos</strong><span>Opcional: un límite de gasto para una subcuenta durante un periodo.</span></li>
+                    </ol>
+                    <button class="btn btn-grande" id="btnPrimeraCuenta">Crear mi primera cuenta</button>
                 </div>
 
-                <div id="detalle" hidden>
+                <div id="inicioContenido" hidden>
                     <div class="detalle-head">
                         <div>
-                            <h1 id="tituloPresupuesto"></h1>
-                            <p id="periodoPresupuesto" class="muted"></p>
-                        </div>
-                        <div class="acciones" id="accionesSubcuenta">
-                            <button class="btn btn-ghost" id="btnNuevoPresupuesto">+ Presupuesto</button>
-                        </div>
-                        <div class="acciones" id="accionesPresupuesto">
-                            <button class="btn btn-ghost" id="btnEditarPresupuesto">Editar</button>
-                            <button class="btn btn-danger-ghost" id="btnEliminarPresupuesto">Eliminar</button>
+                            <h1 id="inicioTitulo">Resumen</h1>
+                            <p class="muted">Registra un gasto, ingreso o transferencia con <b>+ Movimiento</b> o pulsando <kbd>N</kbd> en cualquier momento.</p>
                         </div>
                     </div>
-
-                    <div class="resumen" id="tarjetasPresupuesto">
-                        <div class="tarjeta"><span>Límite</span><strong id="resLimite"></strong></div>
-                        <div class="tarjeta"><span>Gastado</span><strong id="resGastado" class="gasto"></strong></div>
-                        <div class="tarjeta"><span>Ingresos</span><strong id="resIngresos" class="ingreso"></strong></div>
-                        <div class="tarjeta"><span>Disponible</span><strong id="resDisponible"></strong></div>
+                    <div class="resumen">
+                        <div class="tarjeta destacada"><span>Saldo total</span><strong id="inSaldo"></strong><small id="inSaldoNota"></small></div>
+                        <div class="tarjeta"><span>Ingresos del mes</span><strong id="inIngresos" class="ingreso"></strong><small id="inIngresosNota"></small></div>
+                        <div class="tarjeta"><span>Gastos del mes</span><strong id="inGastos" class="gasto"></strong><small id="inGastosNota"></small></div>
+                        <div class="tarjeta"><span>Balance del mes</span><strong id="inBalance"></strong><small id="inBalanceNota"></small></div>
                     </div>
-                    <div class="barra" id="barraProgresoWrap"><div id="barraProgreso"></div></div>
-
-                    <div class="resumen resumen-5" id="tarjetasSubcuenta">
-                        <div class="tarjeta"><span>Saldo inicial</span><strong id="subInicial"></strong></div>
-                        <div class="tarjeta"><span>Ingresos</span><strong id="subIngresos" class="ingreso"></strong></div>
-                        <div class="tarjeta"><span>Gastos</span><strong id="subGastos" class="gasto"></strong></div>
-                        <div class="tarjeta"><span>Transferencias</span><strong id="subTransferencias"></strong></div>
-                        <div class="tarjeta destacada"><span>Saldo actual</span><strong id="subSaldo"></strong></div>
-                    </div>
-
-                    <div id="bloqueTransferenciasSubcuenta">
-                        <div class="tabla-head">
-                            <h2>Transferencias</h2>
-                            <button class="btn" id="btnTransferirSubcuenta">⇄ Nueva transferencia</button>
+                    <div class="inicio-grid">
+                        <section class="panel">
+                            <div class="panel-head">
+                                <h2>Últimos movimientos</h2>
+                                <button class="btn-link" data-ir="movimientos">Ver todos →</button>
+                            </div>
+                            <div id="inicioMovimientos" class="movs"></div>
+                            <p id="inicioSinMovimientos" class="muted centro" hidden>Aún no registras movimientos.</p>
+                        </section>
+                        <div class="columna">
+                            <section class="panel">
+                                <div class="panel-head">
+                                    <h2>Tus cuentas</h2>
+                                    <button class="btn-link" data-ir="cuentas">Ver →</button>
+                                </div>
+                                <ul id="inicioCuentas" class="mini-lista"></ul>
+                            </section>
+                            <section class="panel" id="inicioPresupuestosPanel" hidden>
+                                <div class="panel-head"><h2>Presupuestos activos</h2></div>
+                                <div id="inicioPresupuestos" class="pptos-mini"></div>
+                            </section>
+                            <section class="panel" id="inicioProximosPanel" hidden>
+                                <div class="panel-head">
+                                    <h2>Próximos pagos</h2>
+                                    <button class="btn-link" data-ir="recurrentes">Ver →</button>
+                                </div>
+                                <ul id="inicioProximos" class="mini-lista"></ul>
+                            </section>
                         </div>
-                        <div class="table-container">
-                            <table>
-                                <thead>
-                                    <tr><th>Fecha</th><th>Movimiento</th><th>Descripción</th><th class="num">Monto</th><th></th></tr>
-                                </thead>
-                                <tbody id="tablaTransferencias"></tbody>
-                            </table>
-                            <p id="sinTransferencias" class="muted centro" hidden>Aún no hay transferencias.</p>
-                        </div>
-                    </div>
-
-                    <div class="tabla-head">
-                        <h2>Transacciones</h2>
-                        <span class="acciones">
-                            <button class="btn btn-ghost" id="btnImportar" title="Cargar transacciones desde el CSV de tu banco">Importar CSV</button>
-                            <button class="btn" id="btnAgregarTransaccion">+ Agregar transacción</button>
-                        </span>
-                    </div>
-                    <div class="filtros">
-                        <input type="search" id="filtroTexto" placeholder="Buscar descripción…">
-                        <select id="filtroTipo">
-                            <option value="">Todos los tipos</option>
-                            <option>Gasto</option>
-                            <option>Ingreso</option>
-                        </select>
-                        <select id="filtroCategoria"></select>
-                        <label>Desde <input type="date" id="filtroDesde"></label>
-                        <label>Hasta <input type="date" id="filtroHasta"></label>
-                        <button class="btn-link" id="btnLimpiarFiltros" hidden>Limpiar</button>
-                    </div>
-                    <div class="table-container">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Fecha</th>
-                                    <th>Descripción</th>
-                                    <th>Categoría</th>
-                                    <th>Tipo</th>
-                                    <th class="num">Monto</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody id="tablaTransacciones"></tbody>
-                        </table>
-                        <p id="sinTransacciones" class="muted centro" hidden></p>
                     </div>
                 </div>
+            </div>
+
+            <!-- ======== Cuentas ======== -->
+            <div id="vista-cuentas" class="vista" hidden>
+                <div id="cuentasVacio" class="vacio" hidden>
+                    <h1>Aún no tienes cuentas</h1>
+                    <p class="muted">Una cuenta es donde está tu dinero: tu banco, tu efectivo, una tarjeta…</p>
+                    <button class="btn btn-grande" id="btnCrearCuentaVacio">Crear cuenta</button>
+                </div>
+
+                <div id="cuentaDetalle" hidden>
+                    <div class="detalle-head">
+                        <div>
+                            <h1 id="cuentaTitulo"></h1>
+                            <p id="cuentaSubtitulo" class="muted"></p>
+                        </div>
+                        <div class="acciones">
+                            <button class="btn btn-ghost" id="btnEditarCuenta">Editar cuenta</button>
+                            <button class="btn btn-danger-ghost" id="btnEliminarCuenta">Eliminar</button>
+                        </div>
+                    </div>
+
+                    <div id="tiraSubcuentas" class="tira" role="group" aria-label="Subcuentas"></div>
+
+                    <div class="panel-subcuenta">
+                        <div class="saldo-grande">
+                            <span>Saldo de <b id="panelNombre"></b></span>
+                            <strong id="subSaldo"></strong>
+                        </div>
+                        <dl class="desglose">
+                            <div><dt>Saldo inicial</dt><dd id="subInicial"></dd></div>
+                            <div><dt>Ingresos</dt><dd id="subIngresos" class="ingreso"></dd></div>
+                            <div><dt>Gastos</dt><dd id="subGastos" class="gasto"></dd></div>
+                            <div><dt>Transferencias</dt><dd id="subTransferencias"></dd></div>
+                        </dl>
+                        <div class="acciones-panel">
+                            <button class="btn btn-ghost btn-small" id="btnTransferirSubcuenta">⇄ Transferir</button>
+                            <button class="btn btn-ghost btn-small" id="btnCuadrar" title="Si el saldo real de la cuenta no coincide (p. ej. por gastos que no registraste), escribe el real y la diferencia se ajusta aquí">⚖ Cuadrar saldo</button>
+                            <button class="btn-link" id="btnEditarSubcuenta">Editar subcuenta</button>
+                            <button class="btn-link peligro" id="btnEliminarSubcuenta">Eliminar subcuenta</button>
+                        </div>
+                    </div>
+
+                    <section id="bloquePresupuestos" class="bloque">
+                        <div class="bloque-head">
+                            <h2>Presupuestos de <span id="presupuestosDe"></span></h2>
+                            <button class="btn btn-ghost btn-small" id="btnAgregarPresupuesto">+ Presupuesto</button>
+                        </div>
+                        <p id="sinPresupuestos" class="muted pista" hidden>Ponle un límite de gasto a esta subcuenta por un periodo (p. ej. $4,000 en septiembre) y ve cuánto te queda.</p>
+                        <div id="listaPresupuestos" class="presupuestos"></div>
+                    </section>
+
+                    <section class="bloque">
+                        <div class="bloque-head">
+                            <h2 id="tituloMovimientos">Movimientos</h2>
+                            <span class="acciones">
+                                <button class="btn btn-ghost" id="btnImportar" title="Cargar movimientos desde el CSV de tu banco">Importar CSV</button>
+                                <button class="btn" id="btnAgregarMovimientoCuenta">+ Movimiento</button>
+                            </span>
+                        </div>
+                        <div id="movimientosCuenta"></div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- ======== Movimientos ======== -->
+            <div id="vista-movimientos" class="vista" hidden>
+                <div class="detalle-head">
+                    <div>
+                        <h1>Movimientos</h1>
+                        <p class="muted">Todo lo que entra, sale y se mueve entre tus cuentas. Haz clic en uno para editarlo.</p>
+                    </div>
+                </div>
+                <div id="movimientosTodos"></div>
             </div>
 
             <!-- ======== Análisis ======== -->
@@ -237,22 +266,41 @@
         </main>
     </div>
 
-    <!-- Modal genérico para formularios -->
+    <!-- Modal para formularios -->
     <div id="modalFondo" class="modal-fondo" hidden>
         <form id="modalForm" class="modal">
             <h3 id="modalTitulo"></h3>
             <p id="modalIntro" class="muted modal-intro" hidden></p>
             <div id="modalCampos"></div>
-            <p id="modalError" class="error"></p>
+            <p id="modalError" class="error" role="alert"></p>
             <div class="modal-botones">
+                <button type="button" class="btn btn-danger-ghost" id="modalEliminar" hidden>Eliminar</button>
+                <span class="espacio"></span>
                 <button type="button" class="btn btn-ghost" id="modalCancelar">Cancelar</button>
+                <button type="submit" class="btn btn-ghost" id="modalOtro" hidden>Guardar y agregar otro</button>
                 <button type="submit" class="btn" id="modalGuardar">Guardar</button>
             </div>
         </form>
     </div>
 
+    <!-- Confirmaciones (encima del modal) -->
+    <div id="dialogoFondo" class="modal-fondo dialogo-fondo" hidden>
+        <div class="modal dialogo" role="alertdialog" aria-modal="true" aria-labelledby="dialogoTitulo" aria-describedby="dialogoMensaje">
+            <h3 id="dialogoTitulo"></h3>
+            <p id="dialogoMensaje"></p>
+            <div class="modal-botones">
+                <button type="button" class="btn btn-ghost" id="dialogoCancelar">Cancelar</button>
+                <button type="button" class="btn" id="dialogoAceptar">Aceptar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="avisos" class="avisos"></div>
+
     <script src="comun.js"></script>
     <script src="importar.js"></script>
+    <script src="movimientos.js"></script>
+    <script src="inicio.js"></script>
     <script src="analisis.js"></script>
     <script src="metas.js"></script>
     <script src="recurrentes.js"></script>

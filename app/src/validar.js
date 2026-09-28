@@ -89,18 +89,8 @@ const reglas = {
     'subcuentas:eliminar': (a) => id(a, 'Subcuenta'),
 
     'transferencias:listar': (a) => id(a, 'Subcuenta'),
-    'transferencias:agregar': (a) => {
-        objeto(a);
-        const t = {
-            id_subcuenta_origen: id(a.id_subcuenta_origen, 'Subcuenta de origen'),
-            id_subcuenta_destino: id(a.id_subcuenta_destino, 'Subcuenta de destino'),
-            cantidad: monto(a.cantidad, 'El monto'),
-            fecha: fecha(a.fecha, 'Fecha'),
-            descripcion: textoOpcional(a.descripcion, 'Descripción', 200),
-        };
-        if (t.id_subcuenta_origen === t.id_subcuenta_destino) falla('Elige dos subcuentas distintas.');
-        return t;
-    },
+    'transferencias:agregar': (a) => transferencia(a),
+    'transferencias:editar': (a) => ({ id_transferencia: id(objeto(a).id_transferencia, 'Transferencia'), ...transferencia(a) }),
     'transferencias:eliminar': (a) => id(a, 'Transferencia'),
 
     'presupuestos:listar': (a) => id(a, 'Subcuenta'),
@@ -121,7 +111,12 @@ const reglas = {
         id_presupuesto: idOpcional(a.id_presupuesto, 'Presupuesto'),
         ...transaccion(a),
     }),
-    'transacciones:editar': (a) => ({ id_transaccion: id(objeto(a).id_transaccion, 'Transacción'), ...transaccion(a) }),
+    'transacciones:editar': (a) => ({
+        id_transaccion: id(objeto(a).id_transaccion, 'Transacción'),
+        id_subcuenta: id(a.id_subcuenta, 'Subcuenta'),
+        id_presupuesto: idOpcional(a.id_presupuesto, 'Presupuesto'),
+        ...transaccion(a),
+    }),
     'transacciones:eliminar': (a) => id(a, 'Transacción'),
     'transacciones:importar': (a) => {
         objeto(a);
@@ -139,6 +134,19 @@ const reglas = {
             }),
         };
     },
+
+    // Sin id_cuenta ni id_subcuenta = de todas las cuentas; limite = solo los N más recientes
+    'movimientos:listar': (a) => {
+        objeto(a);
+        const limite = a.limite ?? null;
+        if (limite !== null && (!Number.isSafeInteger(limite) || limite <= 0)) falla('Límite inválido.');
+        return {
+            id_cuenta: idOpcional(a.id_cuenta, 'Cuenta'),
+            id_subcuenta: idOpcional(a.id_subcuenta, 'Subcuenta'),
+            limite,
+        };
+    },
+    'movimientos:sugerencias': sinArgumento,
 
     'metas:listar': sinArgumento,
     'metas:agregar': (a) => meta(a),
@@ -211,6 +219,19 @@ function recurrente(a) {
         frecuencia: opcion(a.frecuencia, 'Frecuencia', FRECUENCIAS),
         proxima: fecha(a.proxima, 'Próxima fecha'),
     };
+}
+
+function transferencia(a) {
+    objeto(a);
+    const t = {
+        id_subcuenta_origen: id(a.id_subcuenta_origen, 'Subcuenta de origen'),
+        id_subcuenta_destino: id(a.id_subcuenta_destino, 'Subcuenta de destino'),
+        cantidad: monto(a.cantidad, 'El monto'),
+        fecha: fecha(a.fecha, 'Fecha'),
+        descripcion: textoOpcional(a.descripcion, 'Descripción', 200),
+    };
+    if (t.id_subcuenta_origen === t.id_subcuenta_destino) falla('Elige dos subcuentas distintas.');
+    return t;
 }
 
 function presupuesto(a) {

@@ -29,57 +29,51 @@ async function cargarRecurrentes() {
         <li>
             <span class="cuando">${cuandoTexto(r.proxima)}</span>
             <span>${escapar(r.descripcion)}</span>
-            <span class="num ${r.tipo === 'Gasto' ? 'gasto' : 'ingreso'}">${r.tipo === 'Gasto' ? '-' : '+'}${moneda.format(r.cantidad)}</span>
+            <span class="num ${r.tipo === 'Gasto' ? 'gasto' : 'ingreso'}">${r.tipo === 'Gasto' ? '−' : '+'}${moneda.format(r.cantidad)}</span>
         </li>`).join('');
 
     $('sinRecurrentes').hidden = lista.length > 0;
     const tbody = $('tablaRecurrentes');
     tbody.innerHTML = lista.map((r) => `
-        <tr data-id="${r.id_recurrente}">
+        <tr data-id="${r.id_recurrente}" class="fila-clic" title="Clic para editar">
             <td>${formatoFecha(r.proxima)}</td>
             <td>${escapar(r.descripcion)}</td>
             <td>${r.principal ? escapar(r.cuenta) : `<span class="sub">${escapar(r.cuenta)} ›</span> ${escapar(r.subcuenta)}`}</td>
             <td>${r.presupuesto ? escapar(r.presupuesto) : '<span class="muted">—</span>'}</td>
-            <td class="categoria">${escapar(r.categoria)}</td>
+            <td class="categoria">${ICONOS_CATEGORIA[r.categoria] ?? ''} ${escapar(r.categoria)}</td>
             <td>${escapar(r.frecuencia)}</td>
-            <td class="num ${r.tipo === 'Gasto' ? 'gasto' : 'ingreso'}">${r.tipo === 'Gasto' ? '-' : '+'}${moneda.format(r.cantidad)}</td>
+            <td class="num ${r.tipo === 'Gasto' ? 'gasto' : 'ingreso'}">${r.tipo === 'Gasto' ? '−' : '+'}${moneda.format(r.cantidad)}</td>
             <td class="acciones-fila">
-                <button class="btn-link" data-accion="editar">Editar</button>
-                <button class="btn-link peligro" data-accion="eliminar">Eliminar</button>
+                <button class="icono-btn visible" data-accion="eliminar" title="Dejar de registrar" aria-label="Eliminar">✕</button>
             </td>
         </tr>`).join('');
-    tbody.querySelectorAll('button[data-accion]').forEach((btn) => {
-        const r = lista.find((x) => x.id_recurrente === Number(btn.closest('tr').dataset.id));
-        btn.addEventListener('click', () =>
-            btn.dataset.accion === 'editar' ? formularioRecurrente(r) : eliminarRecurrente(r));
-    });
+    // Clic en la fila: editar; en ✕: eliminar
+    tbody.onclick = (e) => {
+        const fila = e.target.closest('tr[data-id]');
+        if (!fila) return;
+        const r = lista.find((x) => x.id_recurrente === Number(fila.dataset.id));
+        if (e.target.closest('[data-accion="eliminar"]')) eliminarRecurrente(r);
+        else formularioRecurrente(r);
+    };
     actualizarAvisoRecurrentes();
 }
 
 async function formularioRecurrente(r) {
-    const subcuentas = await api.subcuentas.todos();
-    if (!subcuentas.length) {
-        alert('Primero crea una cuenta en la pestaña Presupuestos.');
-        return;
-    }
-    const opcionesSub = subcuentas.map((s) => ({ value: s.id_subcuenta, label: nombreSubcuenta(s) }));
-    const presupuestos = await api.presupuestos.todos();
-    const opcionesPres = [
-        { value: NINGUNA, label: '(ninguno)' },
-        ...presupuestos.map((p) => ({ value: p.id_presupuesto, label: `${nombreSubcuenta(p)} › ${p.nombre}` })),
-    ];
+    const [subcuentas, presupuestos] = await Promise.all([api.subcuentas.todos(), api.presupuestos.todos()]);
+    if (!subcuentas.length) return pedirPrimeraCuenta();
+    const opcionesSub = subcuentas.map((s) => ({ value: s.id_subcuenta, label: etiquetaSubcuenta(s), color: s.color }));
+    const contexto = contextoActual();
     abrirFormulario(r ? 'Editar recurrente' : 'Nuevo movimiento recurrente', [
         { id: 'descripcion', label: 'Descripción', value: r?.descripcion, ayuda: r ? '' : 'Por ejemplo: Renta, Netflix, Sueldo' },
         { id: 'cantidad', label: 'Monto', type: 'number', min: 0, step: '0.01', value: r?.cantidad ?? '' },
         { id: 'tipo', label: 'Tipo', type: 'select', options: ['Gasto', 'Ingreso'], value: r?.tipo || 'Gasto' },
         { id: 'categoria', label: 'Categoría', type: 'select', options: CATEGORIAS, value: r?.categoria || 'Otros' },
         {
-            id: 'id_subcuenta', label: 'Cuenta', type: 'select', options: opcionesSub,
-            value: r ? r.id_subcuenta : (subcuentaSeleccionada ?? opcionesSub[0].value),
+            id: 'id_subcuenta', label: 'Cuenta o subcuenta', type: 'select', options: opcionesSub,
+            value: r ? r.id_subcuenta : (contexto.id_subcuenta ?? opcionesSub[0].value),
         },
         {
-            id: 'id_presupuesto', label: 'Presupuesto (opcional)', type: 'select', options: opcionesPres,
-            value: r ? (r.id_presupuesto ?? NINGUNA) : (presupuestoSeleccionado ?? NINGUNA),
+            id: 'id_presupuesto', label: 'Presupuesto (opcional)', type: 'select', options: [], required: false,
             ayuda: 'Si llega una fecha que este presupuesto no cubre, se usa el de la misma subcuenta que sí la cubra (útil con presupuestos mensuales).',
         },
         { id: 'frecuencia', label: 'Se repite', type: 'select', options: FRECUENCIAS, value: r?.frecuencia || 'Mensual' },
@@ -93,22 +87,30 @@ async function formularioRecurrente(r) {
         const datos = {
             ...v,
             id_subcuenta: Number(v.id_subcuenta),
-            id_presupuesto: v.id_presupuesto === NINGUNA ? null : Number(v.id_presupuesto),
+            id_presupuesto: idPresupuesto(v.id_presupuesto),
         };
         if (r) await api.recurrentes.editar({ ...datos, id_recurrente: r.id_recurrente });
         else await api.recurrentes.agregar(datos);
         const creadas = await api.recurrentes.procesar();
         if (creadas.length) {
-            alert(`Se registraron ${creadas.length} ${creadas.length === 1 ? 'transacción pendiente' : 'transacciones pendientes'} de "${v.descripcion}".`);
+            mostrarAviso(`Se registraron ${creadas.length} ${creadas.length === 1 ? 'movimiento pendiente' : 'movimientos pendientes'} de "${v.descripcion}".`);
         }
-        await cargarRecurrentes();
+        await refrescarVista();
     });
+    vincularPresupuestos($('f_id_subcuenta'), $('f_id_presupuesto'), presupuestos,
+        r ? (r.id_presupuesto ?? NINGUNO) : (contexto.id_presupuesto ?? NINGUNO));
 }
 
 async function eliminarRecurrente(r) {
-    if (!confirm(`¿Dejar de registrar "${r.descripcion}"? Las transacciones que ya se crearon se conservan.`)) return;
+    const ok = await confirmar({
+        titulo: `¿Dejar de registrar "${r.descripcion}"?`,
+        mensaje: 'Los movimientos que ya se registraron se conservan.',
+        aceptar: 'Dejar de registrar',
+        peligro: true,
+    });
+    if (!ok) return;
     await api.recurrentes.eliminar(r.id_recurrente);
-    await cargarRecurrentes();
+    await refrescarVista();
 }
 
 $('btnAgregarRecurrente').addEventListener('click', () => formularioRecurrente());

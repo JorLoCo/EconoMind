@@ -1,12 +1,24 @@
 # EconoMind (app de escritorio)
 
-App local para controlar gastos: **Cuentas → Presupuestos → Transacciones**.
+App local para controlar gastos: **Cuentas → Subcuentas → Presupuestos → Transacciones**.
 No necesita internet, XAMPP ni MySQL: los datos se guardan en un archivo SQLite en tu PC.
 
 ## Funciones
 
-- **Cuentas con saldo**: saldo inicial + ingresos − gastos ± transferencias entre cuentas.
-- **Presupuestos y transacciones** con categoría, búsqueda y filtros (texto, tipo, categoría, fechas).
+- **Inicio**: saldo total, ingresos y gastos del mes (contra el mes pasado), presupuestos activos,
+  próximos pagos y últimos movimientos.
+- **Cuentas divididas en subcuentas**: cada subcuenta (Renta, Viaje…) lleva sus propios movimientos y
+  saldo (saldo inicial + ingresos − gastos ± transferencias). Se ven como tarjetas, junto con
+  "Toda la cuenta"; debajo, los presupuestos de la subcuenta elegida y sus movimientos.
+- **Movimientos**: gastos, ingresos y transferencias de todas las cuentas en una sola lista agrupada por
+  día, con búsqueda y filtros (cuenta/subcuenta, periodo, tipo, categoría, presupuesto).
+- **+ Movimiento** (o la tecla **N**) desde cualquier pestaña: un solo formulario para gasto, ingreso o
+  transferencia, que autocompleta la categoría y el monto de descripciones ya usadas. Clic en un
+  movimiento para editarlo (también se puede cambiar de subcuenta); al eliminarlo se puede deshacer.
+- **Presupuestos** por subcuenta y periodo: clic en uno para ver solo sus movimientos.
+- **Cuadrar saldo** (opcional, desde cada subcuenta): si el saldo real de la cuenta (lo que dice el banco
+  o lo que hay en la cartera) no coincide con el de la app, se escribe el total real y la diferencia se
+  registra como un movimiento de ajuste en la subcuenta desde la que se cuadró.
 - **Análisis**: gasto por categoría y ingresos vs. gastos de los últimos 12 meses, por periodo y cuenta.
 - **Metas de ahorro** con aportes, retiros y cuánto apartar al mes para llegar a la fecha.
 - **Recurrentes** (renta, sueldo, suscripciones): se registran solos cuando llega su fecha, incluso los
@@ -24,7 +36,7 @@ npm run dist    # genera el instalador .exe en dist/
 ```
 
 Los datos se guardan en `%APPDATA%\economind\economind.sqlite`
-(el botón **Mis datos** de la app abre esa carpeta).
+(el menú **⚙ → Abrir carpeta de datos** de la app abre esa carpeta).
 
 - **Respaldar** guarda una copia de la base de datos donde elijas. Para restaurarla, cierra la app
   y copia ese archivo como `economind.sqlite` en la carpeta de datos.
@@ -37,11 +49,11 @@ Los datos se guardan en `%APPDATA%\economind\economind.sqlite`
   `meta`, `aporte`, `recurrente`. Las columnas nuevas se agregan solas a bases de datos viejas.
 - `src/fechas.js` — cálculo de fechas de los recurrentes. `src/csv.js` — leer y generar CSV.
 - `src/preload.js` — expone `window.api` a la interfaz de forma segura.
-- `src/renderer/` — interfaz: `comun.js` (utilidades, modal, pestañas), `app.js` (cuentas y presupuestos),
-  `analisis.js`, `metas.js`, `recurrentes.js`, `importar.js`.
-
+- `src/renderer/` — interfaz: `comun.js` (utilidades, modal, confirmaciones, avisos, pestañas),
+  `movimientos.js` (lista de movimientos y formulario de movimiento), `inicio.js`,
+  `app.js` (cuentas, subcuentas, presupuestos y cuadrar saldo; arranca la app), `analisis.js`, `metas.js`,
+  `recurrentes.js`, `importar.js`.
 - `src/validar.js` — valida todo lo que llega de la interfaz antes de tocar la base de datos.
-
 ## Seguridad y datos
 
 - La interfaz corre aislada (sandbox, sin Node, `contextIsolation`) y se sirve por `app://economind/`, no `file://`.

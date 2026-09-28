@@ -416,7 +416,7 @@ const subcuentas = {
     // Todas las subcuentas de todas las cuentas, con su saldo (para elegir origen/destino al
     // transferir, y para recurrentes)
     todos: () => consultar(`
-        SELECT s.id_subcuenta, s.nombre, s.principal, s.color, c.nombre AS cuenta,
+        SELECT s.id_subcuenta, s.id_cuenta, s.nombre, s.principal, s.color, c.nombre AS cuenta,
                s.saldo_inicial
                + COALESCE((SELECT SUM(t.cantidad) FROM transaccion t WHERE t.id_subcuenta = s.id_subcuenta AND t.tipo = 'Ingreso'), 0)
                - COALESCE((SELECT SUM(t.cantidad) FROM transaccion t WHERE t.id_subcuenta = s.id_subcuenta AND t.tipo = 'Gasto'), 0)
@@ -469,7 +469,66 @@ const transferencias = {
              VALUES (?, ?, ?, ?, ?)`,
             [t.id_subcuenta_origen, t.id_subcuenta_destino, t.cantidad, t.fecha, t.descripcion]);
     },
+    // Misma regla de saldo que al agregar, pero sin contar la propia transferencia que se está editando
+    editar: (t) => enTransaccion(() => {
+        const [actual] = consultar('SELECT * FROM transferencia WHERE id_transferencia = ?', [t.id_transferencia]);
+        if (!actual) falla('Transferencia no encontrada.');
+        const saldoOrigen = saldoActualDeSubcuenta(t.id_subcuenta_origen);
+        if (saldoOrigen === null) falla('La subcuenta de origen no existe.');
+        const disponible = centavos(saldoOrigen
+            + (actual.id_subcuenta_origen === t.id_subcuenta_origen ? actual.cantidad : 0)
+            - (actual.id_subcuenta_destino === t.id_subcuenta_origen ? actual.cantidad : 0));
+        if (t.cantidad > disponible + 0.001) {
+            falla(`No hay suficiente saldo en el origen: tiene ${disponible.toFixed(2)} disponible y se quiere transferir ${t.cantidad.toFixed(2)}.`);
+        }
+        return insertar(
+            `UPDATE transferencia SET id_subcuenta_origen = ?, id_subcuenta_destino = ?, cantidad = ?, fecha = ?, descripcion = ?
+             WHERE id_transferencia = ?`,
+            [t.id_subcuenta_origen, t.id_subcuenta_destino, t.cantidad, t.fecha, t.descripcion, t.id_transferencia]);
+    }),
     eliminar: (id) => ejecutar('DELETE FROM transferencia WHERE id_transferencia = ?', [id]),
+};
+
+// ---- Movimientos: transacciones y transferencias juntas, en una sola lista (solo lectura) ----
+// Sin id_cuenta ni id_subcuenta = de todas las cuentas. Una transferencia entra si su origen o su
+// destino están dentro de lo pedido.
+const movimientos = {
+    listar: ({ id_cuenta, id_subcuenta, limite }) => {
+        const dentro = (alias) => `(? IS NULL OR ${alias}.id_cuenta = ?) AND (? IS NULL OR ${alias}.id_subcuenta = ?)`;
+        const params = [id_cuenta, id_cuenta, id_subcuenta, id_subcuenta];
+        const lista = consultar(`
+            SELECT 'transaccion' AS clase, t.id_transaccion AS id, t.fecha, t.descripcion, t.cantidad, t.tipo, t.categoria,
+                   t.id_subcuenta, t.id_presupuesto, p.nombre AS presupuesto,
+                   s.nombre AS subcuenta, s.principal, s.color, s.id_cuenta, c.nombre AS cuenta
+            FROM transaccion t
+            JOIN subcuenta s ON s.id_subcuenta = t.id_subcuenta
+            JOIN cuenta c ON c.id_cuenta = s.id_cuenta
+            LEFT JOIN presupuesto p ON p.id_presupuesto = t.id_presupuesto
+            WHERE ${dentro('s')}`, params)
+            .concat(consultar(`
+            SELECT 'transferencia' AS clase, tr.id_transferencia AS id, tr.fecha, tr.descripcion, tr.cantidad,
+                   'Transferencia' AS tipo,
+                   tr.id_subcuenta_origen, o.nombre AS subcuenta_origen, o.principal AS principal_origen,
+                   o.color AS color_origen, o.id_cuenta AS id_cuenta_origen, co.nombre AS cuenta_origen,
+                   tr.id_subcuenta_destino, d.nombre AS subcuenta_destino, d.principal AS principal_destino,
+                   d.color AS color_destino, d.id_cuenta AS id_cuenta_destino, cd.nombre AS cuenta_destino
+            FROM transferencia tr
+            JOIN subcuenta o ON o.id_subcuenta = tr.id_subcuenta_origen
+            JOIN subcuenta d ON d.id_subcuenta = tr.id_subcuenta_destino
+            JOIN cuenta co ON co.id_cuenta = o.id_cuenta
+            JOIN cuenta cd ON cd.id_cuenta = d.id_cuenta
+            WHERE (${dentro('o')}) OR (${dentro('d')})`, [...params, ...params]))
+            // Más recientes primero; el mismo día, lo último que se registró arriba
+            .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id);
+        return limite ? lista.slice(0, limite) : lista;
+    },
+    // La última vez que se usó cada descripción, para autocompletar al registrar (Netflix → Entretenimiento)
+    sugerencias: () => consultar(`
+        SELECT t.descripcion, t.categoria, t.tipo, t.cantidad, t.id_subcuenta
+        FROM transaccion t
+        WHERE t.id_transaccion IN (SELECT MAX(id_transaccion) FROM transaccion GROUP BY lower(descripcion))
+        ORDER BY t.fecha DESC
+        LIMIT 500`),
 };
 
 // ---- Presupuestos (opcionales, hijos de una subcuenta; con lo gastado/ingresado calculado) ----
@@ -483,9 +542,12 @@ const presupuestos = {
         WHERE p.id_subcuenta = ?
         GROUP BY p.id_presupuesto
         ORDER BY p.fecha_inicio DESC, p.nombre`, [id_subcuenta]),
-    // Todos los presupuestos de todas las subcuentas (para elegir destino de un recurrente)
+    // Todos los presupuestos de todas las subcuentas, con lo gastado (para los formularios de
+    // movimientos y recurrentes, y para los presupuestos activos de Inicio)
     todos: () => consultar(`
-        SELECT p.id_presupuesto, p.nombre, s.nombre AS subcuenta, s.principal, c.nombre AS cuenta
+        SELECT p.*, s.nombre AS subcuenta, s.principal, s.id_cuenta, c.nombre AS cuenta,
+               COALESCE((SELECT SUM(t.cantidad) FROM transaccion t
+                         WHERE t.id_presupuesto = p.id_presupuesto AND t.tipo = 'Gasto'), 0) AS gastado
         FROM presupuesto p
         JOIN subcuenta s ON s.id_subcuenta = p.id_subcuenta
         JOIN cuenta c ON c.id_cuenta = s.id_cuenta
@@ -507,6 +569,15 @@ const INSERTAR_TRANSACCION = `
     INSERT INTO transaccion (id_subcuenta, id_presupuesto, descripcion, cantidad, tipo, categoria, fecha)
     VALUES (?, ?, ?, ?, ?, ?, ?)`;
 
+// Un presupuesto siempre es de una subcuenta: una transacción (o recurrente) de otra subcuenta no
+// puede quedar etiquetada con él, o contaría en el límite de un dinero que no es el suyo.
+function verificarPresupuesto(id_subcuenta, id_presupuesto) {
+    if (id_presupuesto == null) return;
+    const [p] = consultar('SELECT id_subcuenta FROM presupuesto WHERE id_presupuesto = ?', [id_presupuesto]);
+    if (!p) falla('El presupuesto no existe.');
+    if (p.id_subcuenta !== id_subcuenta) falla('Ese presupuesto es de otra subcuenta.');
+}
+
 const transacciones = {
     // id_presupuesto null = solo las que no están asignadas a ningún presupuesto de esa subcuenta
     listar: ({ id_subcuenta, id_presupuesto }) => consultar(
@@ -514,18 +585,27 @@ const transacciones = {
             ? 'SELECT * FROM transaccion WHERE id_subcuenta = ? AND id_presupuesto IS NULL ORDER BY fecha DESC, id_transaccion DESC'
             : 'SELECT * FROM transaccion WHERE id_subcuenta = ? AND id_presupuesto = ? ORDER BY fecha DESC, id_transaccion DESC',
         id_presupuesto == null ? [id_subcuenta] : [id_subcuenta, id_presupuesto]),
-    agregar: (t) => ejecutar(INSERTAR_TRANSACCION,
-        [t.id_subcuenta, t.id_presupuesto, t.descripcion, t.cantidad, t.tipo, t.categoria, t.fecha]),
-    editar: (t) => ejecutar(
-        `UPDATE transaccion SET descripcion = ?, cantidad = ?, tipo = ?, categoria = ?, fecha = ?
-         WHERE id_transaccion = ?`,
-        [t.descripcion, t.cantidad, t.tipo, t.categoria, t.fecha, t.id_transaccion]),
+    agregar: (t) => enTransaccion(() => {
+        verificarPresupuesto(t.id_subcuenta, t.id_presupuesto);
+        return insertar(INSERTAR_TRANSACCION,
+            [t.id_subcuenta, t.id_presupuesto, t.descripcion, t.cantidad, t.tipo, t.categoria, t.fecha]);
+    }),
+    // También puede cambiar de subcuenta o de presupuesto (si se registró en el lugar equivocado)
+    editar: (t) => enTransaccion(() => {
+        verificarPresupuesto(t.id_subcuenta, t.id_presupuesto);
+        return insertar(
+            `UPDATE transaccion SET id_subcuenta = ?, id_presupuesto = ?, descripcion = ?, cantidad = ?, tipo = ?,
+                    categoria = ?, fecha = ?
+             WHERE id_transaccion = ?`,
+            [t.id_subcuenta, t.id_presupuesto, t.descripcion, t.cantidad, t.tipo, t.categoria, t.fecha, t.id_transaccion]);
+    }),
     eliminar: (id) => ejecutar('DELETE FROM transaccion WHERE id_transaccion = ?', [id]),
 
     // Importa varias de una vez. Se saltan las que ya existen (misma fecha, descripción, tipo y monto),
     // así importar dos veces el mismo estado de cuenta no duplica nada. Se cuentan las repeticiones
     // para no perder dos compras iguales el mismo día.
     importar: ({ id_subcuenta, id_presupuesto, filas }) => enTransaccion(() => {
+        verificarPresupuesto(id_subcuenta, id_presupuesto);
         const clave = (t) => [t.fecha, t.descripcion, t.tipo, t.cantidad.toFixed(2)].join('|');
         const existentes = new Map();
         for (const t of transacciones.listar({ id_subcuenta, id_presupuesto })) {
@@ -578,16 +658,22 @@ const recurrentes = {
         LEFT JOIN presupuesto p ON p.id_presupuesto = r.id_presupuesto
         ORDER BY r.proxima, r.descripcion`),
     // Al crear o editar se cuenta desde la fecha elegida: fecha_inicio = próxima fecha
-    agregar: (r) => ejecutar(
-        `INSERT INTO recurrente (id_subcuenta, id_presupuesto, descripcion, cantidad, tipo, categoria, frecuencia, fecha_inicio, generadas, proxima)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-        [r.id_subcuenta, r.id_presupuesto, r.descripcion, r.cantidad, r.tipo, r.categoria, r.frecuencia, r.proxima, r.proxima]),
-    editar: (r) => ejecutar(
-        `UPDATE recurrente SET id_subcuenta = ?, id_presupuesto = ?, descripcion = ?, cantidad = ?, tipo = ?, categoria = ?,
-                frecuencia = ?, fecha_inicio = ?, generadas = 0, proxima = ?
-         WHERE id_recurrente = ?`,
-        [r.id_subcuenta, r.id_presupuesto, r.descripcion, r.cantidad, r.tipo, r.categoria, r.frecuencia, r.proxima, r.proxima,
-            r.id_recurrente]),
+    agregar: (r) => enTransaccion(() => {
+        verificarPresupuesto(r.id_subcuenta, r.id_presupuesto);
+        return insertar(
+            `INSERT INTO recurrente (id_subcuenta, id_presupuesto, descripcion, cantidad, tipo, categoria, frecuencia, fecha_inicio, generadas, proxima)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+            [r.id_subcuenta, r.id_presupuesto, r.descripcion, r.cantidad, r.tipo, r.categoria, r.frecuencia, r.proxima, r.proxima]);
+    }),
+    editar: (r) => enTransaccion(() => {
+        verificarPresupuesto(r.id_subcuenta, r.id_presupuesto);
+        return insertar(
+            `UPDATE recurrente SET id_subcuenta = ?, id_presupuesto = ?, descripcion = ?, cantidad = ?, tipo = ?, categoria = ?,
+                    frecuencia = ?, fecha_inicio = ?, generadas = 0, proxima = ?
+             WHERE id_recurrente = ?`,
+            [r.id_subcuenta, r.id_presupuesto, r.descripcion, r.cantidad, r.tipo, r.categoria, r.frecuencia, r.proxima, r.proxima,
+                r.id_recurrente]);
+    }),
     eliminar: (id) => ejecutar('DELETE FROM recurrente WHERE id_recurrente = ?', [id]),
 
     // Registra como transacciones todos los recurrentes cuya fecha ya llegó (incluye los atrasados,
@@ -668,7 +754,7 @@ const todasLasTransacciones = () => consultar(`
 module.exports = {
     abrir,
     // Cada grupo se expone a la interfaz como canales IPC "grupo:operación" (ver main.js)
-    grupos: { cuentas, subcuentas, transferencias, presupuestos, transacciones, metas, aportes, recurrentes, reportes },
+    grupos: { cuentas, subcuentas, transferencias, presupuestos, transacciones, movimientos, metas, aportes, recurrentes, reportes },
     todasLasTransacciones,
     ruta: () => dbPath,
 };

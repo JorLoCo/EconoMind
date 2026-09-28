@@ -101,19 +101,35 @@ function formularioAporte(meta, signo) {
         if (retiro && v.cantidad > meta.aportado) return `Solo hay ${moneda.format(meta.aportado)} ahorrados en esta meta.`;
         await api.aportes.agregar({ id_meta: meta.id_meta, cantidad: v.cantidad * signo, fecha: v.fecha });
         await cargarMetas();
+        mostrarAviso(`${retiro ? 'Retiraste' : 'Aportaste'} ${moneda.format(v.cantidad)} ${retiro ? 'de' : 'a'} "${meta.nombre}".`);
     }, { textoGuardar: retiro ? 'Retirar' : 'Aportar' });
 }
 
 async function eliminarMeta(meta) {
-    if (!confirm(`¿Eliminar la meta "${meta.nombre}" y todos sus movimientos?`)) return;
+    const ok = await confirmar({
+        titulo: `¿Eliminar la meta "${meta.nombre}"?`,
+        mensaje: 'Se borrarán también todos sus aportes y retiros. Esto no se puede deshacer.',
+        aceptar: 'Eliminar meta',
+        peligro: true,
+    });
+    if (!ok) return;
     await api.metas.eliminar(meta.id_meta);
     await cargarMetas();
+    mostrarAviso(`Se eliminó la meta "${meta.nombre}".`);
 }
 
+// Se elimina de inmediato y el aviso permite deshacerlo
 async function eliminarAporte(id) {
-    if (!confirm('¿Eliminar este movimiento de la meta?')) return;
+    const meta = metasCache.find((m) => m.aportes.some((a) => a.id_aporte === id));
+    const aporte = meta.aportes.find((a) => a.id_aporte === id);
     await api.aportes.eliminar(id);
     await cargarMetas();
+    mostrarAviso(`Se eliminó un ${aporte.cantidad < 0 ? 'retiro' : 'aporte'} de ${moneda.format(Math.abs(aporte.cantidad))}.`, {
+        deshacer: async () => {
+            await api.aportes.agregar({ id_meta: meta.id_meta, cantidad: aporte.cantidad, fecha: aporte.fecha });
+            await cargarMetas();
+        },
+    });
 }
 
 $('btnAgregarMeta').addEventListener('click', () => formularioMeta());

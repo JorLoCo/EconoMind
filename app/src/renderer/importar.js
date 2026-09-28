@@ -114,9 +114,10 @@ async function importarCsv(id_subcuenta, id_presupuesto) {
     const archivo = await api.leerCsv();
     if (!archivo) return;
     if (archivo.filas.length < 2) {
-        alert('El archivo no tiene suficientes filas para importar.');
+        mostrarAviso('El archivo no tiene suficientes filas para importar.', { error: true });
         return;
     }
+    const [subcuentas, presupuestos] = await Promise.all([api.subcuentas.todos(), api.presupuestos.todos()]);
     const iEnc = filaEncabezados(archivo.filas);
     const encabezados = archivo.filas[iEnc];
     const datos = archivo.filas.slice(iEnc + 1);
@@ -130,6 +131,11 @@ async function importarCsv(id_subcuenta, id_presupuesto) {
     const monto = cargo >= 0 ? cargo : adivinarColumna(encabezados, 'monto');
 
     abrirFormulario('Importar CSV', [
+        {
+            id: 'id_subcuenta', label: 'Guardar en', type: 'select', value: id_subcuenta,
+            options: subcuentas.map((s) => ({ value: s.id_subcuenta, label: etiquetaSubcuenta(s), color: s.color })),
+        },
+        { id: 'id_presupuesto', label: 'Presupuesto (opcional)', type: 'select', options: [], required: false },
         { id: 'fecha', label: 'Columna de fecha', type: 'select', options: columnas, value: fecha },
         {
             id: 'formato', label: 'Formato de la fecha', type: 'select', value: 'dma',
@@ -188,20 +194,25 @@ async function importarCsv(id_subcuenta, id_presupuesto) {
         if (!filas.length) return 'Ninguna fila tiene fecha, descripción y monto válidos con esas columnas.';
 
         const gastos = filas.filter((f) => f.tipo === 'Gasto');
+        const destino = subcuentas.find((s) => s.id_subcuenta === Number(v.id_subcuenta));
         const resumen = [
-            `Se encontraron ${filas.length} transacciones en "${archivo.nombre}":`,
+            `En "${archivo.nombre}" hay:`,
             `• ${gastos.length} gastos por ${moneda.format(gastos.reduce((s, f) => s + f.cantidad, 0))}`,
             `• ${filas.length - gastos.length} ingresos por ${moneda.format(filas.filter((f) => f.tipo === 'Ingreso').reduce((s, f) => s + f.cantidad, 0))}`,
             malas ? `• ${malas} filas se ignorarán (sin fecha, descripción o monto; p. ej. totales o saldos)` : null,
             '',
-            '¿Importarlas?',
+            `Se guardarán en ${nombreSubcuenta(destino)}.`,
         ].filter((l) => l !== null).join('\n');
-        if (!confirm(resumen)) return 'Importación cancelada. Puedes cambiar las columnas y volver a intentar.';
+        const ok = await confirmar({ titulo: `¿Importar ${filas.length} movimientos?`, mensaje: resumen, aceptar: 'Importar' });
+        if (!ok) return 'Importación cancelada. Puedes cambiar las columnas y volver a intentar.';
 
-        const r = await api.transacciones.importar({ id_subcuenta, id_presupuesto, filas });
+        const r = await api.transacciones.importar({
+            id_subcuenta: destino.id_subcuenta, id_presupuesto: idPresupuesto(v.id_presupuesto), filas,
+        });
         cerrarFormulario();
-        alert(`Se importaron ${r.importadas} transacciones.` +
-            (r.duplicadas ? `\n${r.duplicadas} ya estaban registradas y se omitieron.` : ''));
-        await refrescarPresupuestos();
+        mostrarAviso(`Se importaron ${r.importadas} movimientos.`
+            + (r.duplicadas ? ` ${r.duplicadas} ya estaban registrados y se omitieron.` : ''), { duracion: 8000 });
+        await refrescarVista();
     }, { intro: `Archivo: ${archivo.nombre} (${datos.length} filas). Indica qué columna es cada dato.`, textoGuardar: 'Importar' });
+    vincularPresupuestos($('f_id_subcuenta'), $('f_id_presupuesto'), presupuestos, id_presupuesto ?? NINGUNO);
 }

@@ -17,9 +17,10 @@ const grupo = (nombre, ops = CRUD) =>
 contextBridge.exposeInMainWorld('api', Object.freeze({
     cuentas: grupo('cuentas'),
     subcuentas: grupo('subcuentas', [...CRUD, 'todos']),
-    transferencias: grupo('transferencias', ['listar', 'agregar', 'eliminar']),
+    transferencias: grupo('transferencias'),
     presupuestos: grupo('presupuestos', [...CRUD, 'todos']),
     transacciones: grupo('transacciones', [...CRUD, 'importar']),
+    movimientos: grupo('movimientos', ['listar', 'sugerencias']),
     metas: grupo('metas'),
     aportes: grupo('aportes', ['agregar', 'eliminar']),
     recurrentes: grupo('recurrentes', [...CRUD, 'procesar']),
