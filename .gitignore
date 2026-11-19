@@ -1,0 +1,36 @@
+# Dependencias y compilados
+node_modules/
+dist/
+out/
+
+# Datos personales: bases de datos, respaldos y archivos de bancos.
+# La base real vive en la carpeta de datos de la app (fuera del proyecto), pero por si acaso.
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+economind-respaldo-*
+*.csv
+*.xls
+*.xlsx
+*.ofx
+*.qif
+*.pdf
+
+# Variables de entorno y credenciales
+.env
+.env.*
+*.pem
+*.key
+
+# Configuración local del editor y de herramientas
+.vscode/
+.idea/
+.claude/
+
+# Registros y archivos del sistema
+*.log
+npm-debug.log*
+Thumbs.db
+Desktop.ini
+.DS_Store
