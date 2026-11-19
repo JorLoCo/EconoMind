@@ -23,13 +23,16 @@ async function cargarInicio() {
     $('inicioTitulo').textContent = `Resumen de ${nombreMesActual}`;
 
     // ---- Cifras del mes ----
-    const total = cuentas.reduce((s, c) => s + c.saldo, 0);
+    // El saldo total es el real (el del banco): incluye lo apartado en metas, que se dice a un lado
+    const apartado = centavos(cuentas.reduce((s, c) => s + c.apartado, 0));
+    const total = centavos(cuentas.reduce((s, c) => s + c.saldo, 0));
     const pasado = resumen.porMes.find((x) => x.mes === mesPasado.desde.slice(0, 7)) ?? { ingresos: 0, gastos: 0 };
     const { ingresos, gastos } = resumen.totales;
-    const balance = ingresos - gastos;
+    const balance = centavos(ingresos - gastos);
     $('inSaldo').textContent = moneda.format(total);
     $('inSaldo').className = total < 0 ? 'alerta' : '';
-    $('inSaldoNota').textContent = `En ${cuentas.length} ${cuentas.length === 1 ? 'cuenta' : 'cuentas'}`;
+    $('inSaldoNota').textContent = `En ${cuentas.length} ${cuentas.length === 1 ? 'cuenta' : 'cuentas'}`
+        + (apartado > 0 ? ` · ${notaEnMetas({ apartado })}` : '');
     $('inIngresos').textContent = moneda.format(ingresos);
     $('inIngresosNota').textContent = `En ${nombreMesPasado}: ${moneda.format(pasado.ingresos)}`;
     $('inGastos').textContent = moneda.format(gastos);
@@ -42,7 +45,7 @@ async function cargarInicio() {
     $('inicioCuentas').innerHTML = cuentas.map((c) => `
         <li data-cuenta="${c.id_cuenta}" tabindex="0" role="button">
             <span class="nombre"><span class="punto-color" data-color="${c.color}"></span>${escapar(c.nombre)}</span>
-            <span class="saldo ${c.saldo < 0 ? 'alerta' : ''}">${moneda.format(c.saldo)}</span>
+            ${c.apartado > 0 ? desgloseMetas(c) : `<span class="saldo ${c.saldo < 0 ? 'alerta' : ''}">${moneda.format(c.saldo)}</span>`}
         </li>`).join('');
     aplicarColores($('inicioCuentas'));
     alActivar($('inicioCuentas'), 'li[data-cuenta]', (li) => irACuenta(Number(li.dataset.cuenta)));
@@ -55,7 +58,7 @@ async function cargarInicio() {
         .sort((a, b) => b.pct - a.pct);
     $('inicioPresupuestosPanel').hidden = !activos.length;
     $('inicioPresupuestos').innerHTML = activos.slice(0, 5).map((p) => {
-        const resta = p.cantidad_limite - p.gastado;
+        const resta = centavos(p.cantidad_limite - p.gastado);
         return `
         <div class="ppto-mini" data-ppto="${p.id_presupuesto}" tabindex="0" role="button">
             <div class="fila">

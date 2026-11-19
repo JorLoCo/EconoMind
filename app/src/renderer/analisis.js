@@ -19,7 +19,7 @@ function rangoPeriodo(periodo) {
         case 'todo':
             return { desde: '1900-01-01', hasta: '9999-12-31', texto: 'Desde el inicio' };
         default:
-            return { desde: inicioMes(0), hasta: hoy(), texto: 'Este mes' };
+            return { ...rangoMes(0), texto: 'Este mes' };
     }
 }
 
@@ -58,7 +58,7 @@ async function cargarAnalisis() {
 
     $('anIngresos').textContent = moneda.format(r.totales.ingresos);
     $('anGastos').textContent = moneda.format(r.totales.gastos);
-    const balance = r.totales.ingresos - r.totales.gastos;
+    const balance = centavos(r.totales.ingresos - r.totales.gastos);
     $('anBalance').textContent = (balance > 0 ? '+' : '') + moneda.format(balance);
     $('anBalance').className = balance < 0 ? 'alerta' : '';
     $('anPeriodoTexto').textContent = rango.texto;
@@ -109,7 +109,7 @@ function pintarMeses() {
         <tr><td>${nombreMes(d.mes, true)}</td>
             <td class="num">${moneda.format(d.ingresos)}</td>
             <td class="num">${moneda.format(d.gastos)}</td>
-            <td class="num">${moneda.format(d.ingresos - d.gastos)}</td></tr>`).join('');
+            <td class="num">${moneda.format(centavos(d.ingresos - d.gastos))}</td></tr>`).join('');
 
     const cont = $('graficaMeses');
     const ancho = Math.max(cont.clientWidth, 480);
@@ -153,7 +153,7 @@ function pintarMeses() {
             [nombreMes(d.mes, true), ''],
             [moneda.format(d.ingresos), 'Ingresos', 'serie-ingresos'],
             [moneda.format(d.gastos), 'Gastos', 'serie-gastos'],
-            [moneda.format(d.ingresos - d.gastos), 'Balance'],
+            [moneda.format(centavos(d.ingresos - d.gastos)), 'Balance'],
         ]);
     });
 }

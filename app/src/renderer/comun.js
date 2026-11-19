@@ -30,6 +30,9 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
 const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre',
     'octubre', 'noviembre', 'diciembre'];
 
+// Quita el residuo de sumar decimales (0.1 + 0.2 − 0.3 no da 0 exacto y se vería como "+$0.00")
+const centavos = (n) => Math.round(n * 100) / 100 || 0;
+
 const dosDigitos = (n) => String(n).padStart(2, '0');
 const aIso = (d) => `${d.getFullYear()}-${dosDigitos(d.getMonth() + 1)}-${dosDigitos(d.getDate())}`;
 
@@ -62,12 +65,31 @@ const nombreSubcuenta = (s) => (s.principal ? s.cuenta : `${s.cuenta} › ${s.su
 // Etiqueta de una subcuenta en los selectores: aclara cuál es el dinero "general" de la cuenta (la
 // principal) y muestra el saldo disponible, para no registrar ni transferir a ciegas.
 const etiquetaSubcuenta = (s) =>
-    `${nombreSubcuenta(s)}${s.principal ? ' (general)' : ''} — ${moneda.format(s.saldo)}`;
+    `${nombreSubcuenta(s)}${s.principal ? ' (general)' : ''} — ${moneda.format(saldoDisponible(s))}`;
+
+// Lo aportado a metas de una cuenta o subcuenta sigue en ella (su saldo no cambia), pero está
+// apartado: en pantalla se muestra lo disponible (saldo − apartado) y, a un lado, cuánto hay apartado.
+const saldoDisponible = (x) => centavos(x.saldo - (x.apartado || 0));
+const notaApartado = (x, texto = 'apartado en metas') => (x.apartado > 0 ? `${moneda.format(x.apartado)} ${texto}` : '');
+// Para saldos reales (cuentas enteras, totales), que ya incluyen lo apartado en metas
+const notaEnMetas = (x) => (x.apartado > 0 ? `incluye ${moneda.format(x.apartado)} en metas` : '');
+// Desglose de un saldo con metas: el total real (el del banco), lo apartado en metas y lo que queda
+// disponible. Solo con spans, para poder usarlo también dentro de botones.
+function desgloseMetas(x) {
+    const disponible = saldoDisponible(x);
+    return `<span class="desglose-metas">
+        <span>Total</span><span>${moneda.format(x.saldo)}</span>
+        <span>En metas</span><span>−${moneda.format(x.apartado)}</span>
+        <span class="libre">Disponible</span><span class="libre ${disponible < 0 ? 'alerta' : ''}">${moneda.format(disponible)}</span>
+    </span>`;
+}
 
 function escapar(texto) {
     const div = document.createElement('div');
     div.textContent = texto ?? '';
-    return div.innerHTML;
+    // innerHTML no escapa las comillas, y este texto también va dentro de atributos (value="…"):
+    // sin esto, una descripción con comillas se cortaba al abrirla para editar
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function formatoFecha(iso) {
@@ -169,8 +191,13 @@ function abrirModal(titulo, html, alGuardar, { intro = '', textoGuardar = 'Guard
     $('modalCampos').innerHTML = html;
     aplicarColores($('modalCampos'));
 
+    // Mientras se guarda se ignoran los envíos repetidos (doble clic o Enter sostenido), que
+    // registrarían lo mismo dos veces
+    let guardando = false;
     $('modalForm').onsubmit = async (e) => {
         e.preventDefault();
+        if (guardando) return;
+        guardando = true;
         const otro = e.submitter?.id === 'modalOtro';
         try {
             const error = await alGuardar(otro);
@@ -182,6 +209,8 @@ function abrirModal(titulo, html, alGuardar, { intro = '', textoGuardar = 'Guard
             if (!otro) cerrarFormulario();
         } catch (err) {
             $('modalError').textContent = err.message;
+        } finally {
+            guardando = false;
         }
     };
 

@@ -4,7 +4,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const db = require('./db');
 const { reglas, ErrorValidacion } = require('./validar');
-const { generarCsv, leerCsv } = require('./csv');
+const { generarCsv, leerCsv, MAX_FILAS } = require('./csv');
 const { hoy } = require('./fechas');
 
 // La interfaz se sirve desde app://economind/ en lugar de file:// (recomendación de seguridad de Electron)
@@ -124,6 +124,9 @@ function registrarIpc() {
                 return { ok: false, error: 'El archivo es demasiado grande (máximo 10 MB).' };
             }
             const filas = leerCsv(fs.readFileSync(filePaths[0]));
+            if (filas.length > MAX_FILAS) {
+                return { ok: false, error: `El archivo tiene más de ${MAX_FILAS.toLocaleString('es-MX')} filas. Divídelo en partes más pequeñas.` };
+            }
             return { ok: true, datos: { nombre: path.basename(filePaths[0]), filas } };
         } catch (err) {
             console.error('[app:leerCsv]', err);

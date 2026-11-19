@@ -128,6 +128,17 @@ kbd {
 .lista .vacia:hover { background: none; }
 .saldo { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+/* Desglose de un saldo con metas de ahorro: Total / En metas / Disponible */
+.desglose-metas {
+    display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 1px 12px;
+    font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted);
+}
+.desglose-metas span:nth-child(even) { text-align: right; }
+.desglose-metas .libre { color: var(--text-color); font-weight: 600; border-top: 1px solid var(--border); padding-top: 2px; }
+.desglose-metas .libre.alerta { color: var(--alert-color); }
+.mini-lista .desglose-metas { min-width: 170px; }
+.sub-card .desglose-metas { margin: 2px 0; }
+
 /* Identifica cada cuenta/subcuenta de un vistazo, sobre todo al elegir origen/destino al transferir */
 .punto-color { width: 10px; height: 10px; min-width: 10px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0, 0, 0, 0.15); }
 .punto-color.grande { width: 14px; height: 14px; min-width: 14px; }
@@ -536,6 +547,10 @@ td.acciones-fila { text-align: right; white-space: nowrap; width: 1%; }
 
 /* ---- Metas ---- */
 .metas { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.metas-grupo { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.metas-grupo:first-child { margin-top: 0; }
+.metas-grupo h2 { font-size: 16px; }
+.metas-grupo .muted { font-size: 13px; margin-left: auto; font-variant-numeric: tabular-nums; }
 .meta-card {
     background: var(--white); border-radius: var(--radio); box-shadow: var(--shadow);
     padding: 18px 20px; display: flex; flex-direction: column; gap: 8px;

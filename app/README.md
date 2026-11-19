@@ -20,7 +20,10 @@ No necesita internet, XAMPP ni MySQL: los datos se guardan en un archivo SQLite 
   o lo que hay en la cartera) no coincide con el de la app, se escribe el total real y la diferencia se
   registra como un movimiento de ajuste en la subcuenta desde la que se cuadró.
 - **Análisis**: gasto por categoría y ingresos vs. gastos de los últimos 12 meses, por periodo y cuenta.
-- **Metas de ahorro** con aportes, retiros y cuánto apartar al mes para llegar a la fecha.
+- **Metas de ahorro** con aportes, retiros y cuánto apartar al mes para llegar a la fecha. Cada meta
+  puede ser de una subcuenta (se agrupan por subcuenta) o general. Lo aportado a una meta con
+  subcuenta queda apartado: el saldo real no cambia, pero en pantalla se muestra lo disponible
+  (saldo − apartado) y, a un lado, cuánto hay apartado.
 - **Recurrentes** (renta, sueldo, suscripciones): se registran solos cuando llega su fecha, incluso los
   atrasados si la app estuvo cerrada. Aviso de Windows con los pagos de los próximos 3 días.
 - **Importar CSV** del banco: eliges qué columna es cada dato; se sugiere la categoría y se omiten
@@ -45,7 +48,7 @@ Los datos se guardan en `%APPDATA%\economind\economind.sqlite`
 ## Estructura
 
 - `src/main.js` — proceso principal de Electron (ventana + canales IPC).
-- `src/db.js` — base de datos SQLite (sql.js): `cuenta`, `presupuesto`, `transaccion`, `transferencia`,
+- `src/db.js` — base de datos SQLite (sql.js): `cuenta`, `subcuenta`, `presupuesto`, `transaccion`, `transferencia`,
   `meta`, `aporte`, `recurrente`. Las columnas nuevas se agregan solas a bases de datos viejas.
 - `src/fechas.js` — cálculo de fechas de los recurrentes. `src/csv.js` — leer y generar CSV.
 - `src/preload.js` — expone `window.api` a la interfaz de forma segura.

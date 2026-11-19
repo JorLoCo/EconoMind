@@ -79,7 +79,7 @@ async function formularioRecurrente(r) {
         { id: 'frecuencia', label: 'Se repite', type: 'select', options: FRECUENCIAS, value: r?.frecuencia || 'Mensual' },
         {
             id: 'proxima', label: 'Próxima fecha', type: 'date', value: r?.proxima || hoy(),
-            ayuda: 'Si pones una fecha pasada, se registrarán también los pagos pendientes desde entonces.',
+            ayuda: 'Si pones una fecha pasada, se registrarán también los pagos pendientes desde entonces (los ya registrados no se repiten).',
         },
     ], async (v) => {
         if (!v.descripcion) return 'Escribe una descripción.';
@@ -89,9 +89,10 @@ async function formularioRecurrente(r) {
             id_subcuenta: Number(v.id_subcuenta),
             id_presupuesto: idPresupuesto(v.id_presupuesto),
         };
-        if (r) await api.recurrentes.editar({ ...datos, id_recurrente: r.id_recurrente });
+        let creadas = [];
+        if (r) creadas = await api.recurrentes.editar({ ...datos, id_recurrente: r.id_recurrente });
         else await api.recurrentes.agregar(datos);
-        const creadas = await api.recurrentes.procesar();
+        creadas = creadas.concat(await api.recurrentes.procesar());
         if (creadas.length) {
             mostrarAviso(`Se registraron ${creadas.length} ${creadas.length === 1 ? 'movimiento pendiente' : 'movimientos pendientes'} de "${v.descripcion}".`);
         }

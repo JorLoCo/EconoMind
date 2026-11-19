@@ -53,7 +53,9 @@ async function cargarCuentas() {
     aplicarColores(ul);
     alActivar(ul, 'li[data-id]', (li) => seleccionarCuenta(Number(li.dataset.id)));
 
-    const total = cuentasCache.reduce((s, c) => s + c.saldo, 0);
+    // A nivel de cuenta se muestra el saldo real (el del banco): las metas solo restan de lo
+    // disponible dentro de su subcuenta
+    const total = centavos(cuentasCache.reduce((s, c) => s + c.saldo, 0));
     $('totalCuentas').textContent = moneda.format(total);
     $('totalCuentas').className = total < 0 ? 'alerta' : '';
     $('pieCuentas').hidden = cuentasCache.length < 2;
@@ -111,7 +113,8 @@ async function mostrarCuenta() {
     $('cuentaTitulo').innerHTML = `<span class="punto-color grande" data-color="${cuenta.color}"></span>${escapar(cuenta.nombre)}`;
     aplicarColores($('cuentaTitulo'));
     $('cuentaSubtitulo').textContent = `${cuenta.tipo} · Saldo total ${moneda.format(cuenta.saldo)}`
-        + (conApartados ? ` repartido en ${subcuentasCache.length} partes` : '');
+        + (conApartados ? ` repartido en ${subcuentasCache.length} partes` : '')
+        + (cuenta.apartado > 0 ? ` · ${notaEnMetas(cuenta)}` : '');
 
     pintarSubcuentas(cuenta, conApartados);
     pintarPanelSubcuenta(cuenta, sub);
@@ -130,22 +133,28 @@ async function mostrarCuenta() {
 // Tarjetas de subcuentas: la parte General (el dinero sin apartar), cada apartado y, si hay
 // apartados, "Toda la cuenta" para ver todo junto
 function pintarSubcuentas(cuenta, conApartados) {
-    const tarjeta = (id, nombre, saldo, nota, color) => {
+    // Cada subcuenta muestra su saldo; si tiene metas, el desglose Total / En metas / Disponible.
+    // "Toda la cuenta" muestra en grande el total real (el que se ve en el banco).
+    const tarjeta = (id, nombre, datos, nota, color) => {
         const activa = id === subcuentaSeleccionada;
+        const toda = id === TODA_LA_CUENTA;
+        if (toda && datos.apartado > 0) nota += ` · ${notaEnMetas(datos)}`;
+        const cifra = datos.apartado > 0 && !toda ? desgloseMetas(datos)
+            : `<strong class="${datos.saldo < 0 ? 'alerta' : ''}">${moneda.format(datos.saldo)}</strong>`;
         return `
             <button type="button" class="sub-card ${activa ? 'activa' : ''}" data-sub="${id}" ${activa && color ? `data-borde="${color}"` : ''}
                     aria-pressed="${activa}">
                 <span class="sub-card-nombre">${color ? `<span class="punto-color" data-color="${color}"></span>` : ''}${escapar(nombre)}</span>
-                <strong class="${saldo < 0 ? 'alerta' : ''}">${moneda.format(saldo)}</strong>
+                ${cifra}
                 <span class="sub">${escapar(nota)}</span>
             </button>`;
     };
     const principal = subcuentasCache.find((s) => s.principal);
     const apartados = subcuentasCache.filter((s) => !s.principal);
     $('tiraSubcuentas').innerHTML = [
-        conApartados ? tarjeta(TODA_LA_CUENTA, 'Toda la cuenta', cuenta.saldo, 'Todas juntas', null) : '',
-        tarjeta(principal.id_subcuenta, nombreParte(principal), principal.saldo, conApartados ? 'Dinero sin apartar' : 'Todo el dinero de la cuenta', principal.color),
-        ...apartados.map((s) => tarjeta(s.id_subcuenta, s.nombre, s.saldo, s.tipo, s.color)),
+        conApartados ? tarjeta(TODA_LA_CUENTA, 'Toda la cuenta', cuenta, 'Todas juntas', null) : '',
+        tarjeta(principal.id_subcuenta, nombreParte(principal), principal, conApartados ? 'Dinero sin apartar' : 'Todo el dinero de la cuenta', principal.color),
+        ...apartados.map((s) => tarjeta(s.id_subcuenta, s.nombre, s, s.tipo, s.color)),
         `<button type="button" class="sub-card nueva" data-accion="nueva-subcuenta">
             <span class="sub-card-nombre">+ Nueva subcuenta</span>
             <span class="sub">Aparta dinero para algo (renta, viaje…)</span>
@@ -162,10 +171,17 @@ function pintarSubcuentas(cuenta, conApartados) {
 // Saldo de lo elegido y de dónde sale: saldo inicial + ingresos − gastos ± transferencias
 function pintarPanelSubcuenta(cuenta, sub) {
     const datos = sub ?? cuenta;
-    const neto = datos.entradas - datos.salidas;
+    const neto = centavos(datos.entradas - datos.salidas);
     $('panelNombre').textContent = sub ? nombreParte(sub) : 'Toda la cuenta';
-    $('subSaldo').textContent = moneda.format(datos.saldo);
-    $('subSaldo').className = datos.saldo < 0 ? 'alerta' : '';
+    // En una subcuenta se muestra lo disponible y, a un lado, lo apartado en metas junto con el total
+    // real. En "toda la cuenta" se muestra el saldo real, que incluye lo de las metas.
+    const mostrado = sub ? saldoDisponible(datos) : datos.saldo;
+    $('subSaldo').textContent = moneda.format(mostrado);
+    $('subSaldo').className = mostrado < 0 ? 'alerta' : '';
+    $('subApartado').hidden = !(datos.apartado > 0);
+    $('subApartado').textContent = datos.apartado <= 0 ? ''
+        : sub ? `Hay ${notaApartado(datos)} (con eso, ${moneda.format(datos.saldo)} en total)`
+            : `Incluye ${moneda.format(datos.apartado)} apartados en metas`;
     $('subInicial').textContent = moneda.format(datos.saldo_inicial);
     $('subIngresos').textContent = `${datos.ingresos ? '+' : ''}${moneda.format(datos.ingresos)}`;
     $('subGastos').textContent = `${datos.gastos ? '−' : ''}${moneda.format(datos.gastos)}`;
@@ -194,7 +210,7 @@ function formularioCuadrar(sub) {
         <div class="campo campo-monto">
             <label for="f_real">¿Cuánto hay de verdad en ${escapar(cuenta.nombre)}?</label>
             <div class="monto-entrada"><span>$</span><input id="f_real" type="number" step="0.01" required placeholder="0.00"></div>
-            <small>El total que te dice el banco o lo que cuentas en tu cartera${dividida ? ', sin separar por subcuentas' : ''}.</small>
+            <small>El total que te dice el banco o lo que cuentas en tu cartera${dividida ? ', sin separar por subcuentas' : ''}.${cuenta.apartado > 0 ? ` Incluye lo apartado en metas (${moneda.format(cuenta.apartado)}): ese dinero sigue en la cuenta.` : ''}</small>
         </div>
         <p class="cuadrar-diferencia" id="cuadrarDiferencia"></p>
         <div class="campo">
@@ -270,7 +286,7 @@ function pintarPresupuestos(sub) {
     const dia = hoy();
     $('listaPresupuestos').innerHTML = presupuestosCache.map((p) => {
         const pct = p.cantidad_limite > 0 ? (p.gastado / p.cantidad_limite) * 100 : 0;
-        const resta = p.cantidad_limite - p.gastado;
+        const resta = centavos(p.cantidad_limite - p.gastado);
         const terminado = p.fecha_final && p.fecha_final < dia;
         const pendiente = p.fecha_inicio > dia;
         let cuando = periodoPresupuesto(p);
@@ -423,25 +439,30 @@ function formularioSubcuenta(subcuenta) {
     abrirFormulario(subcuenta ? 'Editar subcuenta' : `Nueva subcuenta en ${cuenta.nombre}`, [
         { id: 'nombre', label: 'Nombre', value: subcuenta?.nombre, placeholder: 'Ej. Renta, Viaje, Fondo de emergencia' },
         { id: 'tipo', label: 'Tipo', type: 'select', options: TIPOS_CUENTA, value: subcuenta?.tipo || cuenta.tipo },
-        {
-            id: 'saldo_inicial', label: 'Saldo inicial', type: 'number', step: '0.01', value: subcuenta?.saldo_inicial ?? 0,
-            ayuda: `Lo que ya tenía apartado antes de empezar a registrar (no puede pasar de lo que hay en General: ${moneda.format(principal.saldo)}). Para apartar dinero después, usa "Transferir".`,
-        },
+        // Solo al crearla: el dinero se pasa desde la parte general con una transferencia, así el
+        // total de la cuenta no cambia. Después se aparta con "Transferir".
+        ...(subcuenta ? [] : [{
+            id: 'apartar', label: '¿Cuánto apartar ahora? (opcional)', type: 'number', min: 0, step: '0.01', value: '', required: false,
+            ayuda: `Se pasa desde el dinero general de la cuenta (hay ${moneda.format(saldoDisponible(principal))}) como una transferencia: el total de la cuenta no cambia. Déjalo vacío para apartar después con "Transferir".`,
+        }]),
         {
             id: 'color', label: 'Color', type: 'color', options: COLORES_SUBCUENTA, value: subcuenta?.color ?? colorSugerido(subcuentasCache),
             ayuda: 'Para reconocerla de un vistazo en las listas y al transferir.',
         },
-    ], async ({ nombre, tipo, saldo_inicial, color }) => {
+    ], async ({ nombre, tipo, apartar, color }) => {
         if (!nombre) return 'Escribe un nombre.';
-        if (isNaN(saldo_inicial)) return 'El saldo inicial debe ser un número.';
         if (subcuenta) {
-            await api.subcuentas.editar({ id_subcuenta: subcuenta.id_subcuenta, nombre, tipo, saldo_inicial, color });
+            await api.subcuentas.editar({ id_subcuenta: subcuenta.id_subcuenta, nombre, tipo, color });
             await refrescarVista();
         } else {
-            const id = await api.subcuentas.agregar({ id_cuenta: cuentaSeleccionada, nombre, tipo, saldo_inicial, color });
+            // Vacío = no apartar nada por ahora
+            const monto = isNaN(apartar) ? 0 : apartar;
+            if (monto < 0) return 'El monto a apartar no puede ser negativo.';
+            const id = await api.subcuentas.agregar({ id_cuenta: cuentaSeleccionada, nombre, tipo, color, apartar: monto });
             subcuentaSeleccionada = id;
             await refrescarVista();
-            mostrarAviso(`Subcuenta "${nombre}" creada. Sus movimientos y su saldo se llevan por separado.`);
+            mostrarAviso(`Subcuenta "${nombre}" creada.`
+                + (monto > 0 ? ` Se apartaron ${moneda.format(monto)} del dinero general.` : ' Sus movimientos y su saldo se llevan por separado.'));
         }
     }, {
         intro: subcuenta ? '' : 'Una parte del dinero de la cuenta con sus propios movimientos y saldo. Lo que no apartes se queda en General.',

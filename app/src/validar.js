@@ -50,13 +50,18 @@ function texto(v, campo, max = 100) {
     return limpio;
 }
 
+// Redondea a centavos igual para positivos y negativos. EPSILON compensa que 1.005 * 100 dé 100.4999…;
+// un monto que ya tiene 2 decimales no cambia. "|| 0" evita guardar -0.
+const aCentavos = (v) => (Math.sign(v) * Math.round(Math.abs(v) * 100 * (1 + Number.EPSILON))) / 100 || 0;
+
 // conSigno: permite negativos (p. ej. saldo inicial de una tarjeta de crédito, o un retiro de una meta)
 function monto(v, campo, { permitirCero = false, conSigno = false } = {}) {
     if (typeof v !== 'number' || !Number.isFinite(v)) falla(`${campo} debe ser un número.`);
     if (!conSigno && v < 0) falla(`${campo} debe ser mayor a 0.`);
-    if (!permitirCero && v === 0) falla(`${campo} no puede ser 0.`);
     if (Math.abs(v) > MONTO_MAXIMO) falla(`${campo} es demasiado grande.`);
-    return Math.round(v * 100) / 100;
+    const redondeado = aCentavos(v);
+    if (!permitirCero && redondeado === 0) falla(`${campo} no puede ser 0.`);
+    return redondeado;
 }
 
 function fecha(v, campo, { opcional = false } = {}) {
@@ -84,7 +89,12 @@ const reglas = {
 
     'subcuentas:listar': (a) => id(a, 'Cuenta'),
     'subcuentas:todos': sinArgumento,
-    'subcuentas:agregar': (a) => ({ id_cuenta: id(objeto(a).id_cuenta, 'Cuenta'), ...subcuenta(a) }),
+    // apartar: cuánto pasar desde la parte general al crearla (0 o sin indicar = nada)
+    'subcuentas:agregar': (a) => ({
+        id_cuenta: id(objeto(a).id_cuenta, 'Cuenta'),
+        ...subcuenta(a),
+        apartar: monto(a.apartar ?? 0, 'El monto a apartar', { permitirCero: true }),
+    }),
     'subcuentas:editar': (a) => ({ id_subcuenta: id(objeto(a).id_subcuenta, 'Subcuenta'), ...subcuenta(a) }),
     'subcuentas:eliminar': (a) => id(a, 'Subcuenta'),
 
@@ -197,7 +207,6 @@ function subcuenta(a) {
     return {
         nombre: texto(a.nombre, 'Nombre'),
         tipo: opcion(a.tipo, 'Tipo de cuenta', TIPOS_CUENTA),
-        saldo_inicial: monto(a.saldo_inicial, 'El saldo inicial', { permitirCero: true, conSigno: true }),
         color: opcion(a.color, 'Color', COLORES_SUBCUENTA),
     };
 }
@@ -208,6 +217,7 @@ function meta(a) {
         nombre: texto(a.nombre, 'Nombre'),
         objetivo: monto(a.objetivo, 'El objetivo'),
         fecha_limite: fecha(a.fecha_limite, 'Fecha límite', { opcional: true }),
+        id_subcuenta: idOpcional(a.id_subcuenta, 'Subcuenta'),
     };
 }
 

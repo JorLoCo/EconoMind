@@ -14,9 +14,9 @@ const PISTAS = {
 
 // Categoría sugerida según la descripción (si no coincide nada, se usa la elegida en el formulario)
 const PALABRAS_CATEGORIA = {
-    Comida: ['restaurante', 'rest ', 'starbucks', 'cafe', 'oxxo', 'seven', '7-eleven', 'super', 'soriana', 'chedraui', 'mcdonald', 'burger', 'pizza', 'rappi', 'didi food', 'uber eats'],
-    Transporte: ['uber', 'didi', 'gasolina', 'gas ', 'pemex', 'caseta', 'estacionamiento', 'metro', 'cabify'],
-    Servicios: ['cfe', 'telmex', 'izzi', 'totalplay', 'telcel', 'at&t', 'megacable', 'agua', 'luz'],
+    Comida: ['restaurante', 'rest ', 'starbucks', 'cafe', 'oxxo', 'seven', '7-eleven', 'super ', 'superama', 'supermercado', 'soriana', 'chedraui', 'mcdonald', 'burger', 'pizza', 'rappi', 'didi food', 'uber eats'],
+    Transporte: ['uber', 'didi', 'gasolina', 'gas ', 'pemex', 'caseta', 'estacionamiento', 'metro ', 'cabify'],
+    Servicios: ['cfe', 'telmex', 'izzi', 'totalplay', 'telcel', 'at&t', 'megacable', 'agua ', 'luz '],
     Entretenimiento: ['netflix', 'spotify', 'disney', 'hbo', 'max ', 'prime video', 'cinepolis', 'cinemex', 'steam', 'xbox', 'playstation'],
     Salud: ['farmacia', 'hospital', 'doctor', 'medic', 'laboratorio', 'dental'],
     Compras: ['amazon', 'mercado libre', 'mercadolibre', 'liverpool', 'walmart', 'costco', 'coppel', 'shein'],
@@ -25,10 +25,12 @@ const PALABRAS_CATEGORIA = {
     Educación: ['colegiatura', 'escuela', 'universidad', 'curso', 'udemy'],
 };
 
+// Las pistas se buscan al inicio de una palabra (para que "agua" no coincida con "Paraguay"); las que
+// llevan espacio al final deben ser la palabra completa ("super", pero no "supervisor")
 function sugerirCategoria(descripcion, porDefecto) {
-    const d = ` ${normalizar(descripcion)} `;
+    const d = ` ${normalizar(descripcion).replace(/[^a-z0-9&-]+/g, ' ')} `;
     for (const [categoria, palabras] of Object.entries(PALABRAS_CATEGORIA)) {
-        if (palabras.some((p) => d.includes(p))) return categoria;
+        if (palabras.some((p) => d.includes(` ${p}`))) return categoria;
     }
     return porDefecto;
 }
@@ -48,9 +50,9 @@ function adivinarColumna(encabezados, clave, excluir = []) {
     return i;
 }
 
-// "$1,234.56", "-1,234.56", "1.234,56", "(500.00)", "500.00-" → número (o NaN)
+// "$1,234.56", "-1,234.56", "−1,234.56", "1.234,56", "1.234", "(500.00)", "500.00-" → número (o NaN)
 function leerMonto(texto) {
-    let s = String(texto).replace(/\s|\$|MXN|USD/gi, '');
+    let s = String(texto).replace(/\s|\$|MXN|USD/gi, '').replace(/[−–]/g, '-');
     if (!s) return NaN;
     let negativo = false;
     if (/^\(.*\)$/.test(s)) {
@@ -70,6 +72,8 @@ function leerMonto(texto) {
     const punto = s.lastIndexOf('.');
     if (coma > punto && /,\d{1,2}$/.test(s)) {
         s = s.replace(/\./g, '').replace(',', '.'); // 1.234,56
+    } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) {
+        s = s.replace(/\./g, ''); // 1.234 o 1.234.567 (los montos no llevan 3 decimales)
     } else {
         s = s.replace(/,/g, ''); // 1,234.56
     }
@@ -83,7 +87,7 @@ const MESES_TEXTO = {
     sep: 9, set: 9, oct: 10, nov: 11, dic: 12, dec: 12,
 };
 
-// Devuelve AAAA-MM-DD o null. formato: 'dma' (día/mes/año), 'mda' o 'amd'
+// Devuelve AAAA-MM-DD o null. formato: 'dma' (día/mes/año) o 'mda'; AAAA-MM-DD se reconoce solo
 function leerFecha(texto, formato) {
     const s = normalizar(String(texto).trim()).split(/[ t]\d{1,2}:\d{2}/)[0]; // sin la hora
     let a;
@@ -184,11 +188,11 @@ async function importarCsv(id_subcuenta, id_presupuesto) {
                     tipo = esGasto ? 'Gasto' : 'Ingreso';
                 }
             }
+            cantidad = Math.round(cantidad * 100) / 100;
             if (!fechaIso || !desc || !cantidad) {
                 malas++;
                 continue;
             }
-            cantidad = Math.round(cantidad * 100) / 100;
             filas.push({ fecha: fechaIso, descripcion: desc, cantidad, tipo, categoria: sugerirCategoria(desc, v.categoria) });
         }
         if (!filas.length) return 'Ninguna fila tiene fecha, descripción y monto válidos con esas columnas.';

@@ -78,6 +78,7 @@ function pintarMovimientos(contenedor, lista, alcance, { agrupar = true, conSubc
                 neto += signoMovimiento(visibles[i], alcance) * visibles[i].cantidad;
                 i++;
             }
+            neto = centavos(neto);
             html += `<div class="dia"><span>${escapar(fechaLarga(fecha))}</span>`
                 + `<span class="dia-neto ${neto < 0 ? 'gasto' : neto > 0 ? 'ingreso' : ''}">${neto ? montoConSigno(Math.abs(neto), Math.sign(neto)) : ''}</span></div>`
                 + visibles.slice(inicio, i).map((m, j) => filaMovimiento(m, inicio + j, alcance, { conSubcuenta })).join('');
@@ -199,8 +200,8 @@ function crearListaMovimientos(raiz, { periodo = 'todo', selectorCuenta = false,
         const lista = filtrados();
         const ingresos = lista.filter((m) => m.tipo === 'Ingreso').reduce((s, m) => s + m.cantidad, 0);
         const gastos = lista.filter((m) => m.tipo === 'Gasto').reduce((s, m) => s + m.cantidad, 0);
-        const netoTransferencias = lista.filter((m) => m.clase === 'transferencia')
-            .reduce((s, m) => s + signoMovimiento(m, estado.alcance) * m.cantidad, 0);
+        const netoTransferencias = centavos(lista.filter((m) => m.clase === 'transferencia')
+            .reduce((s, m) => s + signoMovimiento(m, estado.alcance) * m.cantidad, 0));
 
         const partes = [`<strong>${lista.length}</strong> ${lista.length === 1 ? 'movimiento' : 'movimientos'}`];
         if (ingresos) partes.push(`Ingresos <strong class="ingreso">+${moneda.format(ingresos)}</strong>`);

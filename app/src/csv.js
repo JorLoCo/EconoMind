@@ -87,13 +87,13 @@ function parsear(texto, sep) {
     return filas;
 }
 
-// Devuelve las filas no vacías como arreglos de texto
+// Devuelve las filas no vacías como arreglos de texto. Un archivo que pasa de MAX_FILAS trae una fila
+// de más, para que quien llama lo rechace en vez de importar solo una parte.
 function leerCsv(buffer) {
     const texto = decodificar(buffer);
     return parsear(texto, detectarSeparador(texto))
         .map((f) => f.map((c) => c.trim()))
-        .filter((f) => f.some((c) => c))
-        .slice(0, MAX_FILAS);
+        .filter((f) => f.some((c) => c));
 }
 
-module.exports = { generarCsv, leerCsv };
+module.exports = { generarCsv, leerCsv, MAX_FILAS };
