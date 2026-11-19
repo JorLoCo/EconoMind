@@ -10,6 +10,10 @@ computadora y nunca salen de ella.
 Cuentas → Subcuentas → Presupuestos → Movimientos
 ```
 
+![Pantalla de Inicio de EconoMind](docs/capturas/inicio.png)
+
+> Las capturas usan datos de demostración inventados.
+
 ## Contenido
 
 - [Funciones](#funciones)
@@ -39,6 +43,8 @@ próximos pagos y los últimos movimientos. Cada elemento lleva a su detalle.
   que no registraste), escribes el total real y la diferencia se registra como un movimiento de
   ajuste.
 
+![Cuenta dividida en subcuentas, con sus presupuestos](docs/capturas/cuentas.png)
+
 ### Movimientos
 - Gastos, ingresos y transferencias de todas las cuentas en una sola lista agrupada por día.
 - Búsqueda y filtros por cuenta o subcuenta, periodo, tipo, categoría y presupuesto.
@@ -47,6 +53,8 @@ próximos pagos y los últimos movimientos. Cada elemento lleva a su detalle.
   usaste.
 - Haz clic en un movimiento para editarlo o cambiarlo de subcuenta. Si eliminas uno por error,
   puedes deshacerlo.
+
+![Lista de movimientos agrupada por día](docs/capturas/movimientos.png)
 
 ### Presupuestos
 Límites de gasto por subcuenta y periodo, con una barra de avance. Haz clic en un presupuesto para
@@ -69,13 +77,19 @@ ver solo sus movimientos.
 - Los saldos de las cuentas enteras y los totales siempre muestran el dinero real, que incluye lo
   de las metas, para que coincidan con el banco.
 
+![Metas de ahorro agrupadas por subcuenta](docs/capturas/metas.png)
+
 ### Recurrentes
 Renta, sueldo, suscripciones… Se registran solos cuando llega su fecha, incluso los atrasados si la
 app estuvo cerrada. Windows te avisa de los pagos de los próximos 3 días.
 
+![Movimientos recurrentes y próximos pagos](docs/capturas/recurrentes.png)
+
 ### Análisis
 Gasto por categoría, e ingresos contra gastos de los últimos 12 meses, filtrados por periodo y
 cuenta.
+
+![Gasto por categoría e ingresos y gastos por mes](docs/capturas/analisis.png)
 
 ### Importar y exportar
 - **Importar CSV** del banco: eliges qué columna corresponde a cada dato, la app sugiere la
@@ -129,6 +143,7 @@ EconoMind/
 │   │       ├── inicio.js, movimientos.js, analisis.js
 │   │       └── metas.js, recurrentes.js, importar.js
 │   └── package.json
+├── docs/capturas/            capturas de pantalla del README (con datos de demostración)
 ├── IDEA_ORIGINAL.md          cómo era la versión web original
 └── index.html, api/, css/…   versión web original (sin uso, se conserva como referencia)
 ```
