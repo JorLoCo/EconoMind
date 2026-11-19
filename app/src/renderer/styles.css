@@ -266,7 +266,7 @@ kbd {
 .desglose { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 8px 22px; }
 .desglose div { display: flex; flex-direction: column; gap: 2px; }
 .desglose dt { font-size: 12px; color: var(--muted); }
-.desglose dd { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.desglose dd { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .acciones-panel { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .acciones-panel .btn-link { text-align: right; }
 
