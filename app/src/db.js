@@ -907,10 +907,22 @@ const todasLasTransacciones = () => consultar(`
     LEFT JOIN presupuesto p ON p.id_presupuesto = t.id_presupuesto
     ORDER BY t.fecha, t.id_transaccion`);
 
+// Transacciones (sin transferencias) entre dos fechas incluidas, con su cuenta y subcuenta; las más
+// recientes primero. Solo lectura, para el asistente (no se expone como canal IPC).
+const transaccionesEntre = (desde, hasta) => consultar(`
+    SELECT t.fecha, t.descripcion, t.cantidad, t.tipo, t.categoria, t.id_subcuenta,
+           s.id_cuenta, s.nombre AS subcuenta, s.principal, c.nombre AS cuenta
+    FROM transaccion t
+    JOIN subcuenta s ON s.id_subcuenta = t.id_subcuenta
+    JOIN cuenta c ON c.id_cuenta = s.id_cuenta
+    WHERE t.fecha BETWEEN ? AND ?
+    ORDER BY t.fecha DESC, t.id_transaccion DESC`, [desde, hasta]);
+
 module.exports = {
     abrir,
     // Cada grupo se expone a la interfaz como canales IPC "grupo:operación" (ver main.js)
     grupos: { cuentas, subcuentas, transferencias, presupuestos, transacciones, movimientos, metas, aportes, recurrentes, reportes },
     todasLasTransacciones,
+    transaccionesEntre,
     ruta: () => dbPath,
 };

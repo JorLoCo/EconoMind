@@ -31,6 +31,18 @@ contextBridge.exposeInMainWorld('api', Object.freeze({
     respaldar: () => invocar('app:respaldar'),
     // Devuelve { nombre, filas } o null si el usuario canceló
     leerCsv: () => invocar('app:leerCsv'),
+    // Asistente con IA local: preguntar() y resumen('AAAA-MM') resuelven con la respuesta completa;
+    // mientras tanto, alEvento recibe { tipo: 'estado' | 'texto', texto }
+    asistente: Object.freeze({
+        preguntar: (texto) => invocar('asistente:preguntar', texto),
+        resumen: (mes) => invocar('asistente:resumen', mes),
+        cancelar: () => invocar('asistente:cancelar'),
+        reiniciar: () => invocar('asistente:reiniciar'),
+        config: () => invocar('asistente:config'),
+        guardarConfig: (config) => invocar('asistente:guardarConfig', config),
+        modelos: (url) => invocar('asistente:modelos', url),
+        alEvento: (fn) => ipcRenderer.on('asistente:evento', (_e, datos) => fn(datos)),
+    }),
     // El proceso principal avisa cuando cambia algo por su cuenta (p. ej. se registró un recurrente)
     alActualizarDatos: (fn) => ipcRenderer.on('datos:actualizados', () => fn()),
 }));

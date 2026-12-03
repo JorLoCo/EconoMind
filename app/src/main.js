@@ -6,6 +6,7 @@ const db = require('./db');
 const { reglas, ErrorValidacion } = require('./validar');
 const { generarCsv, leerCsv, MAX_FILAS } = require('./csv');
 const { hoy } = require('./fechas');
+const { crearAsistente, ErrorAsistente } = require('./asistente');
 
 // La interfaz se sirve desde app://economind/ en lugar de file:// (recomendación de seguridad de Electron)
 const ESQUEMA = 'app';
@@ -132,6 +133,46 @@ function registrarIpc() {
             console.error('[app:leerCsv]', err);
             return { ok: false, error: 'No se pudo leer el archivo.' };
         }
+    });
+    registrarAsistente();
+}
+
+// ---- Asistente (modelo de IA local en LM Studio; solo lee los datos) ----
+// Mientras responde, el texto y lo que está consultando llegan a la interfaz por "asistente:evento".
+const MAX_PREGUNTA = 1000;
+
+function registrarAsistente() {
+    const asistente = crearAsistente({ db, carpetaDatos: app.getPath('userData') });
+    const manejar = (canal, fn) => ipcMain.handle(canal, async (evento, arg) => {
+        if (!remitenteValido(evento)) return { ok: false, error: 'Origen no permitido.' };
+        try {
+            return { ok: true, datos: await fn(arg, evento) };
+        } catch (err) {
+            if (err instanceof ErrorAsistente) return { ok: false, error: err.message };
+            console.error(`[${canal}]`, err);
+            return { ok: false, error: 'No se pudo completar la operación.' };
+        }
+    });
+    const avisar = (evento) => (datos) => {
+        if (!evento.sender.isDestroyed()) evento.sender.send('asistente:evento', datos);
+    };
+
+    manejar('asistente:preguntar', (texto, evento) => {
+        if (typeof texto !== 'string' || !texto.trim()) throw new ErrorAsistente('Escribe una pregunta.');
+        if (texto.length > MAX_PREGUNTA) throw new ErrorAsistente(`La pregunta no puede tener más de ${MAX_PREGUNTA} caracteres.`);
+        return asistente.preguntar(texto.trim(), avisar(evento));
+    });
+    manejar('asistente:resumen', (mes, evento) => {
+        if (typeof mes !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new ErrorAsistente('Mes inválido.');
+        return asistente.resumen(mes, avisar(evento));
+    });
+    manejar('asistente:cancelar', () => asistente.cancelar());
+    manejar('asistente:reiniciar', () => asistente.reiniciar());
+    manejar('asistente:config', () => asistente.config());
+    manejar('asistente:guardarConfig', (c) => asistente.guardarConfig(c));
+    manejar('asistente:modelos', (url) => {
+        if (url !== undefined && typeof url !== 'string') throw new ErrorAsistente('Dirección inválida.');
+        return asistente.modelos(url);
     });
 }
 

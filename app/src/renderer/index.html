@@ -14,6 +14,7 @@
             <button class="pestana" data-vista="cuentas">Cuentas</button>
             <button class="pestana" data-vista="movimientos">Movimientos</button>
             <button class="pestana" data-vista="analisis">Análisis</button>
+            <button class="pestana" data-vista="asistente">Asistente</button>
             <button class="pestana" data-vista="metas">Metas</button>
             <button class="pestana" data-vista="recurrentes">Recurrentes <span id="avisoRecurrentes" class="insignia" hidden></span></button>
         </nav>
@@ -217,6 +218,44 @@
                 <div id="tooltip" class="tooltip" hidden></div>
             </div>
 
+            <!-- ======== Asistente ======== -->
+            <div id="vista-asistente" class="vista" hidden>
+                <div class="detalle-head">
+                    <div>
+                        <h1>Asistente</h1>
+                        <p class="muted">Pregúntale por tus gastos e ingresos. Usa un modelo de IA de LM Studio que corre en tu computadora: tus datos no salen de ella y solo los consulta, nunca los cambia.</p>
+                    </div>
+                    <div class="acciones">
+                        <button class="btn btn-ghost btn-small" id="btnChatNuevo">Nueva conversación</button>
+                        <button class="btn btn-ghost btn-small" id="btnChatModelo">⚙ Modelo</button>
+                    </div>
+                </div>
+                <div class="chat-rapidos" id="chatRapidos">
+                    <button type="button" class="chip-rapido" data-resumen="0">Resumen de este mes</button>
+                    <button type="button" class="chip-rapido" data-resumen="-1">Resumen del mes pasado</button>
+                    <button type="button" class="chip-rapido" data-pregunta="¿Qué cambió en mis gastos del mes pasado comparado con el anterior?">Comparar con el mes anterior</button>
+                    <button type="button" class="chip-rapido" data-pregunta="¿Cuáles fueron mis 5 gastos más grandes del mes pasado?">Gastos más grandes</button>
+                    <button type="button" class="chip-rapido" data-pregunta="¿Cómo han ido mis gastos en los últimos 6 meses?">Últimos 6 meses</button>
+                    <button type="button" class="chip-rapido" data-pregunta="¿Cuánto dinero tengo?">Mis saldos</button>
+                </div>
+                <div id="chatMensajes" class="chat-mensajes" aria-live="polite"></div>
+                <div id="chatVacio" class="chat-vacio">
+                    <p>Puedes preguntarle cosas como:</p>
+                    <ul>
+                        <li>¿Qué gastos hice del 3 al 17 de noviembre?</li>
+                        <li>¿Cuánto he gastado en Uber este año?</li>
+                        <li>¿En qué categoría gasté más el mes pasado?</li>
+                        <li>¿Cómo va mi gasto en comida en los últimos 6 meses?</li>
+                    </ul>
+                </div>
+                <form id="chatForm" class="chat-entrada">
+                    <textarea id="chatTexto" rows="1" maxlength="1000" placeholder="Escribe tu pregunta…" aria-label="Pregunta para el asistente"></textarea>
+                    <button type="submit" class="btn" id="chatEnviar">Enviar</button>
+                    <button type="button" class="btn btn-ghost" id="chatDetener" hidden>Detener</button>
+                </form>
+                <p id="chatModeloActual" class="chat-pie muted"></p>
+            </div>
+
             <!-- ======== Metas ======== -->
             <div id="vista-metas" class="vista" hidden>
                 <div class="detalle-head">
@@ -303,6 +342,7 @@
     <script src="movimientos.js"></script>
     <script src="inicio.js"></script>
     <script src="analisis.js"></script>
+    <script src="asistente.js"></script>
     <script src="metas.js"></script>
     <script src="recurrentes.js"></script>
     <script src="app.js"></script>
