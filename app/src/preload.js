@@ -31,11 +31,17 @@ contextBridge.exposeInMainWorld('api', Object.freeze({
     respaldar: () => invocar('app:respaldar'),
     // Devuelve { nombre, filas } o null si el usuario canceló
     leerCsv: () => invocar('app:leerCsv'),
-    // Asistente con IA local: preguntar() y resumen('AAAA-MM') resuelven con la respuesta completa;
+    copiar: (texto) => invocar('app:copiar', texto),
+    // Asistente con IA local: preguntar(), resumen('AAAA-MM') y explicar() resuelven con
+    // { texto, datos } (la respuesta y las consultas que se hicieron);
     // mientras tanto, alEvento recibe { tipo: 'estado' | 'texto', texto }
     asistente: Object.freeze({
         preguntar: (texto) => invocar('asistente:preguntar', texto),
         resumen: (mes) => invocar('asistente:resumen', mes),
+        // { desde, hasta, id_cuenta, etiqueta }: explica lo que se ve en Análisis
+        explicar: (periodo) => invocar('asistente:explicar', periodo),
+        // Los mensajes guardados: [{ rol, texto, datos?, nota?, error? }]
+        conversacion: () => invocar('asistente:conversacion'),
         cancelar: () => invocar('asistente:cancelar'),
         reiniciar: () => invocar('asistente:reiniciar'),
         config: () => invocar('asistente:config'),

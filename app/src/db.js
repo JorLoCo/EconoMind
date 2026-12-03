@@ -918,11 +918,26 @@ const transaccionesEntre = (desde, hasta) => consultar(`
     WHERE t.fecha BETWEEN ? AND ?
     ORDER BY t.fecha DESC, t.id_transaccion DESC`, [desde, hasta]);
 
+// Transferencias entre dos fechas incluidas, con el nombre de su origen y su destino. Solo lectura,
+// para el asistente.
+const transferenciasEntre = (desde, hasta) => consultar(`
+    SELECT tr.fecha, tr.descripcion, tr.cantidad, tr.id_subcuenta_origen, tr.id_subcuenta_destino,
+           CASE WHEN o.principal = 1 THEN co.nombre ELSE co.nombre || ' › ' || o.nombre END AS origen,
+           CASE WHEN d.principal = 1 THEN cd.nombre ELSE cd.nombre || ' › ' || d.nombre END AS destino
+    FROM transferencia tr
+    JOIN subcuenta o ON o.id_subcuenta = tr.id_subcuenta_origen
+    JOIN subcuenta d ON d.id_subcuenta = tr.id_subcuenta_destino
+    JOIN cuenta co ON co.id_cuenta = o.id_cuenta
+    JOIN cuenta cd ON cd.id_cuenta = d.id_cuenta
+    WHERE tr.fecha BETWEEN ? AND ?
+    ORDER BY tr.fecha DESC, tr.id_transferencia DESC`, [desde, hasta]);
+
 module.exports = {
     abrir,
     // Cada grupo se expone a la interfaz como canales IPC "grupo:operación" (ver main.js)
     grupos: { cuentas, subcuentas, transferencias, presupuestos, transacciones, movimientos, metas, aportes, recurrentes, reportes },
     todasLasTransacciones,
     transaccionesEntre,
+    transferenciasEntre,
     ruta: () => dbPath,
 };

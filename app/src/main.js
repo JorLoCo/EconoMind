@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, shell, protocol, net, session, dialog, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, protocol, net, session, dialog, Notification, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -135,6 +135,14 @@ function registrarIpc() {
         }
     });
     registrarAsistente();
+
+    // Copiar texto al portapapeles (la interfaz no tiene permiso de hacerlo por sí misma)
+    ipcMain.handle('app:copiar', (evento, texto) => {
+        if (!remitenteValido(evento)) return { ok: false, error: 'Origen no permitido.' };
+        if (typeof texto !== 'string' || texto.length > 200000) return { ok: false, error: 'No se pudo copiar.' };
+        clipboard.writeText(texto);
+        return { ok: true };
+    });
 }
 
 // ---- Asistente (modelo de IA local en LM Studio; solo lee los datos) ----
@@ -166,6 +174,16 @@ function registrarAsistente() {
         if (typeof mes !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new ErrorAsistente('Mes inválido.');
         return asistente.resumen(mes, avisar(evento));
     });
+    manejar('asistente:explicar', (a, evento) => {
+        const fecha = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+        if (typeof a !== 'object' || a === null || !fecha(a.desde) || !fecha(a.hasta) || a.hasta < a.desde
+            || !(a.id_cuenta === null || (Number.isSafeInteger(a.id_cuenta) && a.id_cuenta > 0))
+            || typeof a.etiqueta !== 'string' || !a.etiqueta.trim() || a.etiqueta.length > 200) {
+            throw new ErrorAsistente('Periodo inválido.');
+        }
+        return asistente.explicar({ desde: a.desde, hasta: a.hasta, id_cuenta: a.id_cuenta, etiqueta: a.etiqueta.trim() }, avisar(evento));
+    });
+    manejar('asistente:conversacion', () => asistente.conversacion());
     manejar('asistente:cancelar', () => asistente.cancelar());
     manejar('asistente:reiniciar', () => asistente.reiniciar());
     manejar('asistente:config', () => asistente.config());

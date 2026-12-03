@@ -4,7 +4,7 @@
 // totales los calcula la app; el modelo solo elige qué consultar y lo explica.
 const fs = require('fs');
 const path = require('path');
-const { hoy } = require('./fechas');
+const { hoy, ocurrencia } = require('./fechas');
 const { CATEGORIAS } = require('./validar');
 
 class ErrorAsistente extends Error {}
@@ -44,6 +44,8 @@ function fechaCorta(iso) {
     return `${d} ${MESES[m - 1].slice(0, 3)}${String(a) === hoy().slice(0, 4) ? '' : ` ${a}`}`;
 }
 const diasEntre = (desde, hasta) => Math.round((Date.parse(hasta) - Date.parse(desde)) / 86400000) + 1;
+const DIAS_POR_MES = 30.44;
+const entero = (v, min, max, porDefecto) => Math.min(Math.max(Number.parseInt(v, 10) || porDefecto, min), max);
 
 // Quita acentos y mayúsculas para que "cafe" encuentre "Café"
 const normalizar = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -87,19 +89,29 @@ function rango(a, campoDesde = 'desde', campoHasta = 'hasta') {
     return desde <= hasta ? { desde, hasta } : { desde: hasta, hasta: desde };
 }
 
+// Subcuentas (sus id) que corresponden al nombre de una cuenta o subcuenta. Primero se busca el nombre
+// exacto, para que "BBVA" no incluya también "BBVA Crédito", y si no hay, uno que lo contenga.
+function subcuentasDe(db, cuenta) {
+    const q = normalizar(cuenta);
+    const todas = db.grupos.subcuentas.todos();
+    const buscar = (exacto) => {
+        const cumple = (nombre) => (exacto ? normalizar(nombre) === q : normalizar(nombre).includes(q));
+        const deCuenta = todas.filter((s) => cumple(s.cuenta));
+        return deCuenta.length ? deCuenta : todas.filter((s) => !s.principal && cumple(s.nombre));
+    };
+    const encontradas = buscar(true).length ? buscar(true) : buscar(false);
+    if (!encontradas.length) {
+        const nombres = [...new Set(todas.map((s) => s.cuenta))].join(', ');
+        throw new ErrorHerramienta(`No hay ninguna cuenta llamada "${limpiar(cuenta, 40)}". Las cuentas son: ${nombres}.`);
+    }
+    return new Set(encontradas.map((s) => s.id_subcuenta));
+}
+
 // Aplica los filtros opcionales y devuelve las filas y una descripción de lo que se filtró
 function filtrar(db, filas, { tipo, categoria, texto, cuenta }) {
     const notas = [];
     if (cuenta) {
-        const q = normalizar(cuenta);
-        const cuentas = db.grupos.subcuentas.todos();
-        const deCuenta = cuentas.filter((s) => normalizar(s.cuenta).includes(q));
-        const subcuentas = deCuenta.length ? deCuenta : cuentas.filter((s) => !s.principal && normalizar(s.nombre).includes(q));
-        if (!subcuentas.length) {
-            const nombres = [...new Set(cuentas.map((s) => s.cuenta))].join(', ');
-            throw new ErrorHerramienta(`No hay ninguna cuenta llamada "${limpiar(cuenta, 40)}". Las cuentas son: ${nombres}.`);
-        }
-        const ids = new Set(subcuentas.map((s) => s.id_subcuenta));
+        const ids = subcuentasDe(db, cuenta);
         filas = filas.filter((t) => ids.has(t.id_subcuenta));
         notas.push(`cuenta "${limpiar(cuenta, 40)}"`);
     }
@@ -134,11 +146,16 @@ const PROPIEDADES_FILTRO = {
 
 const herramientas = {
     buscar_movimientos: {
-        descripcion: 'Lista gastos e ingresos entre dos fechas, con filtros opcionales, y da sus totales.',
+        descripcion: 'Lista gastos, ingresos o transferencias entre dos fechas, con filtros opcionales, y da sus totales.',
         parametros: {
             desde: { type: 'string', description: 'Fecha inicial AAAA-MM-DD' },
             hasta: { type: 'string', description: 'Fecha final AAAA-MM-DD (incluida)' },
             ...PROPIEDADES_FILTRO,
+            tipo: {
+                type: 'string',
+                enum: ['Gasto', 'Ingreso', 'Transferencia'],
+                description: 'Solo gastos, solo ingresos, o transferencias (dinero movido entre cuentas y subcuentas). Omítelo para gastos e ingresos.',
+            },
             orden: { type: 'string', enum: ['recientes', 'mayor_monto'], description: 'Cómo ordenar la lista. Por defecto, recientes.' },
             limite: { type: 'integer', description: 'Cuántos movimientos mostrar (1 a 30). Por defecto, 20.' },
         },
@@ -146,8 +163,9 @@ const herramientas = {
         estado: (a) => `Buscando movimientos del ${fechaCorta(a.desde)} al ${fechaCorta(a.hasta)}`,
         ejecutar(db, a) {
             const { desde, hasta } = rango(a);
+            const limite = entero(a.limite, 1, 30, 20);
+            if (a.tipo === 'Transferencia') return buscarTransferencias(db, a, desde, hasta, limite);
             const { filas, filtros } = filtrar(db, db.transaccionesEntre(desde, hasta), a);
-            const limite = Math.min(Math.max(Number.parseInt(a.limite, 10) || 20, 1), 30);
             const orden = a.orden === 'mayor_monto' ? 'de mayor a menor monto' : 'los más recientes primero';
             const lista = a.orden === 'mayor_monto' ? [...filas].sort((x, y) => y.cantidad - x.cantidad) : filas;
             const partes = [
@@ -217,9 +235,9 @@ const herramientas = {
             ...PROPIEDADES_FILTRO,
         },
         requeridos: [],
-        estado: (a) => `Revisando los últimos ${Math.min(Math.max(Number.parseInt(a.meses, 10) || 6, 1), 24)} meses`,
+        estado: (a) => `Revisando los últimos ${entero(a.meses, 1, 24, 6)} meses`,
         ejecutar(db, a) {
-            const meses = Math.min(Math.max(Number.parseInt(a.meses, 10) || 6, 1), 24);
+            const meses = entero(a.meses, 1, 24, 6);
             const [anio, mes] = hoy().split('-').map(Number);
             const inicio = new Date(Date.UTC(anio, mes - meses, 1));
             const desde = inicio.toISOString().slice(0, 10);
@@ -277,6 +295,75 @@ const herramientas = {
             return MESES[mes - 1] ? `Preparando el resumen de ${nombreMes(anio, mes)}` : 'Preparando el resumen';
         },
         ejecutar: (db, a) => resumenDelMes(db, a.mes),
+    },
+
+    metas_de_ahorro: {
+        descripcion: 'Avance de las metas de ahorro: cuánto llevas, cuánto falta, cuánto apartar al mes para llegar a la fecha límite y cuándo llegarías a tu ritmo actual.',
+        parametros: {
+            nombre: { type: 'string', description: 'Nombre de la meta. Omítelo para ver todas.' },
+        },
+        requeridos: [],
+        estado: (a) => (a.nombre ? `Revisando la meta "${limpiar(a.nombre, 30)}"` : 'Revisando tus metas'),
+        ejecutar(db, a) {
+            let metas = db.grupos.metas.listar();
+            if (!metas.length) return 'No hay metas de ahorro registradas.';
+            if (a.nombre) {
+                const q = normalizar(a.nombre);
+                const suyas = metas.filter((m) => normalizar(m.nombre).includes(q));
+                if (!suyas.length) {
+                    throw new ErrorHerramienta(`No hay ninguna meta llamada "${limpiar(a.nombre, 40)}". Las metas son: ${metas.map((m) => limpiar(m.nombre, 40)).join(', ')}.`);
+                }
+                metas = suyas;
+            }
+            return [`Hoy es ${hoy()}.`, ...metas.map(describirMeta)].join('\n');
+        },
+    },
+
+    pagos_y_fin_de_mes: {
+        descripcion: 'Próximos pagos y cobros recurrentes (renta, sueldo, suscripciones…) y una estimación de con cuánto dinero terminarás el mes.',
+        parametros: {
+            dias: { type: 'integer', description: 'Cuántos días hacia adelante listar (1 a 90). Por defecto, 30.' },
+        },
+        requeridos: [],
+        estado: () => 'Revisando tus próximos pagos',
+        ejecutar: (db, a) => pagosYFinDeMes(db, entero(a.dias, 1, 90, 30)),
+    },
+
+    habitos_de_gasto: {
+        descripcion: 'Dónde gastas más (comercios o conceptos, cuántas veces y cuánto por vez) y qué días de la semana gastas más.',
+        parametros: {
+            desde: { type: 'string', description: 'Fecha inicial AAAA-MM-DD. Por defecto, hace 3 meses.' },
+            hasta: { type: 'string', description: 'Fecha final AAAA-MM-DD. Por defecto, hoy.' },
+            categoria: PROPIEDADES_FILTRO.categoria,
+            cuenta: PROPIEDADES_FILTRO.cuenta,
+        },
+        requeridos: [],
+        estado: () => 'Revisando tus hábitos de gasto',
+        ejecutar: (db, a) => habitosDeGasto(db, a),
+    },
+
+    simular_recorte: {
+        descripcion: 'Calcula cuánto ahorrarías al reducir un gasto un porcentaje (p. ej. comida 20%, o dejar Netflix: 100%), según tu promedio de los últimos meses completos.',
+        parametros: {
+            porcentaje: { type: 'number', description: 'Cuánto reducir, de 1 a 100.' },
+            categoria: PROPIEDADES_FILTRO.categoria,
+            texto: { type: 'string', description: 'Gasto concreto a reducir, buscado en la descripción (p. ej. "netflix").' },
+            meses: { type: 'integer', description: 'Meses completos para sacar el promedio (1 a 12). Por defecto, 3.' },
+        },
+        requeridos: ['porcentaje'],
+        estado: () => 'Calculando cuánto ahorrarías',
+        ejecutar: (db, a) => simularRecorte(db, a),
+    },
+
+    sugerir_categorias: {
+        descripcion: 'Lista los movimientos que quedaron en la categoría "Otros" con una categoría sugerida para cada uno.',
+        parametros: {
+            desde: { type: 'string', description: 'Fecha inicial AAAA-MM-DD. Por defecto, desde el inicio.' },
+            hasta: { type: 'string', description: 'Fecha final AAAA-MM-DD. Por defecto, hoy.' },
+        },
+        requeridos: [],
+        estado: () => 'Buscando movimientos sin categoría',
+        ejecutar: (db, a) => sugerirCategorias(db, a),
     },
 };
 
@@ -356,6 +443,293 @@ function resumenDelMes(db, mesArg) {
     return lineas.join('\n');
 }
 
+// Rango opcional: si no viene alguna fecha, se usa la indicada por defecto
+function rangoOpcional(a, desdePorDefecto) {
+    const desde = a.desde ? fechaArg(a.desde, 'desde') : desdePorDefecto;
+    const hasta = a.hasta ? fechaArg(a.hasta, 'hasta') : hoy();
+    return desde <= hasta ? { desde, hasta } : { desde: hasta, hasta: desde };
+}
+
+function buscarTransferencias(db, a, desde, hasta, limite) {
+    let filas = db.transferenciasEntre(desde, hasta);
+    const notas = [];
+    let ids = null;
+    if (a.cuenta) {
+        ids = subcuentasDe(db, a.cuenta);
+        filas = filas.filter((t) => ids.has(t.id_subcuenta_origen) || ids.has(t.id_subcuenta_destino));
+        notas.push(`cuenta "${limpiar(a.cuenta, 40)}"`);
+    }
+    if (a.texto) {
+        const q = normalizar(a.texto);
+        filas = filas.filter((t) => normalizar(t.descripcion).includes(q));
+        notas.push(`descripción contiene "${limpiar(a.texto, 40)}"`);
+    }
+    const total = (lista) => centavos(lista.reduce((s, t) => s + t.cantidad, 0));
+    const partes = [
+        `Transferencias del ${desde} al ${hasta}. Filtros: ${notas.length ? notas.join('; ') : 'ninguno'}.`,
+        `Encontradas: ${filas.length}. Total movido: ${pesos(total(filas))}.`,
+    ];
+    if (ids) {
+        const entran = filas.filter((t) => ids.has(t.id_subcuenta_destino) && !ids.has(t.id_subcuenta_origen));
+        const salen = filas.filter((t) => ids.has(t.id_subcuenta_origen) && !ids.has(t.id_subcuenta_destino));
+        const internas = filas.filter((t) => ids.has(t.id_subcuenta_origen) && ids.has(t.id_subcuenta_destino));
+        partes.push(`Entraron a "${limpiar(a.cuenta, 40)}": ${pesos(total(entran))}. Salieron: ${pesos(total(salen))}.` +
+            (internas.length ? ` Entre sus propias subcuentas: ${pesos(total(internas))}.` : ''));
+    }
+    if (filas.length) {
+        partes.push(filas.length > limite ? `Se muestran las ${limite} más recientes de ${filas.length}:` : 'Lista, las más recientes primero:');
+        partes.push(...filas.slice(0, limite).map((t) =>
+            `- ${t.fecha} | ${limpiar(t.descripcion) || 'Sin descripción'} | ${pesos(t.cantidad)} | de ${limpiar(t.origen, 40)} a ${limpiar(t.destino, 40)}`));
+    }
+    return partes.join('\n');
+}
+
+// Avance de una meta y, con el ritmo de aportes de los últimos 3 meses (o desde el primer aporte, si
+// es más reciente), cuándo se llegaría
+function describirMeta(m) {
+    const hoyIso = hoy();
+    const falta = centavos(m.objetivo - m.aportado);
+    const pct = m.objetivo > 0 ? Math.round((m.aportado / m.objetivo) * 100) : 0;
+    const lugar = m.cuenta ? limpiar(m.principal ? m.cuenta : `${m.cuenta} › ${m.subcuenta}`, 40) : 'general, sin cuenta';
+    const lineas = [`- ${limpiar(m.nombre, 40)} (${lugar}): llevas ${pesos(m.aportado)} de ${pesos(m.objetivo)} (${pct}%).`];
+    if (falta <= 0) {
+        lineas.push('  Ya está cumplida.');
+        return lineas.join('\n');
+    }
+    lineas.push(`  Falta: ${pesos(falta)}.${m.disponible !== null ? ` Disponible para aportar desde su cuenta: ${pesos(m.disponible)}.` : ''}`);
+
+    // Los aportes vienen del más reciente al más antiguo
+    const primero = m.aportes.length ? m.aportes[m.aportes.length - 1].fecha : null;
+    let ritmo = 0;
+    if (primero) {
+        const inicioVentana = hoy(-89);
+        const desde = primero > inicioVentana ? primero : inicioVentana;
+        const dias = Math.max(diasEntre(desde, hoyIso), 30);
+        const suma = m.aportes.filter((x) => x.fecha >= desde).reduce((s, x) => s + x.cantidad, 0);
+        ritmo = centavos(suma / (dias / DIAS_POR_MES));
+        lineas.push(ritmo > 0
+            ? `  Ritmo actual: unos ${pesos(ritmo)} al mes (según los aportes desde el ${desde}).`
+            : '  No ha recibido aportes en los últimos 3 meses.');
+    } else {
+        lineas.push('  Todavía no tiene aportes.');
+    }
+
+    if (m.fecha_limite) {
+        const diasRestantes = diasEntre(hoyIso, m.fecha_limite) - 1;
+        if (diasRestantes <= 0) {
+            lineas.push(`  La fecha límite (${m.fecha_limite}) ya pasó.`);
+        } else if (diasRestantes < DIAS_POR_MES) {
+            lineas.push(`  Faltan ${diasRestantes} días para la fecha límite (${m.fecha_limite}): habría que apartar ${pesos(falta)} antes de esa fecha.`);
+        } else {
+            const meses = diasRestantes / DIAS_POR_MES;
+            lineas.push(`  Para llegar a la fecha límite (${m.fecha_limite}, en ${meses.toFixed(1)} meses) hay que apartar ${pesos(falta / meses)} al mes.`);
+        }
+    }
+    if (ritmo > 0) {
+        const dias = Math.ceil((falta / ritmo) * DIAS_POR_MES);
+        if (dias > 365 * 50) {
+            lineas.push('  A este ritmo tardaría más de 50 años.');
+        } else {
+            const llegada = hoy(dias);
+            const [a, mes] = llegada.split('-').map(Number);
+            const aTiempo = m.fecha_limite ? (llegada <= m.fecha_limite ? ', a tiempo' : ', después de la fecha límite') : '';
+            lineas.push(`  A este ritmo se cumpliría hacia ${nombreMes(a, mes)}${aTiempo}.`);
+        }
+    }
+    return lineas.join('\n');
+}
+
+// Pagos recurrentes de los próximos días y estimación del saldo al último día del mes:
+// saldo de hoy + recurrentes que faltan del mes − gasto variable diario × días que faltan
+function pagosYFinDeMes(db, dias) {
+    const hoyIso = hoy();
+    const limite = hoy(dias);
+    const [anio, mes] = hoyIso.split('-').map(Number);
+    const finMes = `${anio}-${dosDigitos(mes)}-${dosDigitos(ultimoDia(anio, mes))}`;
+    const hasta = limite > finMes ? limite : finMes;
+
+    const recurrentes = db.grupos.recurrentes.listar();
+    const ocurrencias = [];
+    for (const r of recurrentes) {
+        let n = r.generadas;
+        let fecha = r.proxima;
+        for (let i = 0; fecha <= hasta && i < 400; i++) {
+            ocurrencias.push({ fecha, r });
+            n++;
+            fecha = ocurrencia(r.fecha_inicio, r.frecuencia, n);
+        }
+    }
+    ocurrencias.sort((x, y) => x.fecha.localeCompare(y.fecha));
+
+    const lineas = [];
+    const proximas = ocurrencias.filter((o) => o.fecha <= limite);
+    if (proximas.length) {
+        const suma = (tipo) => centavos(proximas.filter((o) => o.r.tipo === tipo).reduce((s, o) => s + o.r.cantidad, 0));
+        lineas.push(`Pagos y cobros recurrentes de hoy (${hoyIso}) al ${limite}: pagos ${pesos(suma('Gasto'))}, cobros ${pesos(suma('Ingreso'))}.`);
+        lineas.push(...proximas.slice(0, 30).map(({ fecha, r }) =>
+            `- ${fecha} | ${limpiar(r.descripcion)} | ${r.tipo} ${pesos(r.cantidad)} | ${limpiar(r.principal ? r.cuenta : `${r.cuenta} › ${r.subcuenta}`, 40)} (${r.frecuencia})`));
+        if (proximas.length > 30) lineas.push(`(y ${proximas.length - 30} más)`);
+    } else {
+        lineas.push(`No hay pagos ni cobros recurrentes de hoy al ${limite}.`);
+    }
+
+    // Gasto variable: lo gastado en los últimos 90 días sin contar lo que vino de recurrentes
+    const deRecurrente = new Set(recurrentes.map((r) => `${r.id_subcuenta}|${normalizar(r.descripcion)}`));
+    const inicioVentana = hoy(-89);
+    const variables = db.transaccionesEntre(inicioVentana, hoyIso)
+        .filter((t) => t.tipo === 'Gasto' && !deRecurrente.has(`${t.id_subcuenta}|${normalizar(t.descripcion)}`));
+    const primero = variables.length ? variables[variables.length - 1].fecha : hoyIso;
+    const diasVentana = diasEntre(primero > inicioVentana ? primero : inicioVentana, hoyIso);
+    const diario = variables.length ? variables.reduce((s, t) => s + t.cantidad, 0) / diasVentana : 0;
+
+    const cuentas = db.grupos.cuentas.listar();
+    const saldo = cuentas.reduce((s, c) => s + c.saldo, 0);
+    const apartado = cuentas.reduce((s, c) => s + c.apartado, 0);
+    const delMes = ocurrencias.filter((o) => o.fecha <= finMes);
+    const ingresos = delMes.filter((o) => o.r.tipo === 'Ingreso').reduce((s, o) => s + o.r.cantidad, 0);
+    const pagos = delMes.filter((o) => o.r.tipo === 'Gasto').reduce((s, o) => s + o.r.cantidad, 0);
+    const restantes = diasEntre(hoyIso, finMes) - 1;
+    const variable = diario * restantes;
+    lineas.push(
+        `Estimación al ${finMes} (faltan ${restantes} días):`,
+        `- Saldo de hoy en todas las cuentas: ${pesos(saldo)}${apartado > 0 ? ` (incluye ${pesos(apartado)} apartado en metas)` : ''}`,
+        `- Cobros recurrentes que faltan este mes: +${pesos(ingresos)}`,
+        `- Pagos recurrentes que faltan este mes: −${pesos(pagos)}`,
+        `- Gasto variable estimado: −${pesos(variable)} (${pesos(diario)} al día, promedio de los últimos ${diasVentana} días sin contar recurrentes)`,
+        `- Saldo estimado al ${finMes}: ${pesos(saldo + ingresos - pagos - variable)}`,
+        'Es una estimación: solo cuenta los ingresos recurrentes, no otros ingresos que puedan llegar.',
+    );
+    return lineas.join('\n');
+}
+
+// Agrupa descripciones parecidas: sin acentos, números ni signos, y solo las 3 primeras palabras
+// ("OXXO 1234 MTY" y "Oxxo 987 MTY" quedan juntas)
+const claveConcepto = (descripcion) =>
+    normalizar(descripcion).replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 3).join(' ');
+
+function habitosDeGasto(db, a) {
+    const { desde, hasta } = rangoOpcional(a, hoy(-89));
+    const { filas, filtros } = filtrar(db, db.transaccionesEntre(desde, hasta), { tipo: 'Gasto', categoria: a.categoria, cuenta: a.cuenta });
+    if (!filas.length) return `No hay gastos del ${desde} al ${hasta} (filtros: ${filtros}).`;
+
+    const grupos = new Map();
+    for (const t of filas) {
+        const clave = claveConcepto(t.descripcion) || normalizar(t.descripcion);
+        const g = grupos.get(clave) || { nombres: new Map(), total: 0, veces: 0 };
+        g.total += t.cantidad;
+        g.veces++;
+        g.nombres.set(t.descripcion, (g.nombres.get(t.descripcion) || 0) + 1);
+        grupos.set(clave, g);
+    }
+    // Se muestra la forma de escribirlo que más se repite
+    const lista = [...grupos.values()].map((g) => ({
+        ...g, nombre: limpiar([...g.nombres].sort((x, y) => y[1] - x[1])[0][0], 40),
+    }));
+    const linea = (g) => `- ${g.nombre}: ${pesos(g.total)} en ${g.veces} ${g.veces === 1 ? 'vez' : 'veces'} (promedio ${pesos(g.total / g.veces)} por vez)`;
+
+    const lineas = [
+        `Gastos del ${desde} al ${hasta} (filtros: ${filtros}): ${pesos(sumar(filas, 'Gasto'))} en ${filas.length} gastos.`,
+        'Dónde más gastas (por monto total):',
+        ...[...lista].sort((x, y) => y.total - x.total).slice(0, 10).map(linea),
+    ];
+    const frecuentes = [...lista].filter((g) => g.veces > 1).sort((x, y) => y.veces - x.veces || y.total - x.total).slice(0, 5);
+    if (frecuentes.length) lineas.push('Lo que más se repite:', ...frecuentes.map(linea));
+
+    // Por día de la semana, con el promedio por cada uno de esos días que hubo en el periodo
+    const porDia = Array.from({ length: 7 }, () => ({ total: 0, veces: 0 }));
+    for (const t of filas) {
+        const [y, m, d] = t.fecha.split('-').map(Number);
+        const dia = porDia[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+        dia.total += t.cantidad;
+        dia.veces++;
+    }
+    const totalDias = diasEntre(desde, hasta);
+    const [y0, m0, d0] = desde.split('-').map(Number);
+    const primerDia = new Date(Date.UTC(y0, m0 - 1, d0)).getUTCDay();
+    const cuantos = (dia) => Math.floor(totalDias / 7) + (((dia - primerDia + 7) % 7) < totalDias % 7 ? 1 : 0);
+    lineas.push('Por día de la semana:');
+    for (const dia of [1, 2, 3, 4, 5, 6, 0]) {
+        const { total, veces } = porDia[dia];
+        lineas.push(`- ${DIAS[dia]}: ${pesos(total)} en ${veces} gastos (promedio ${pesos(total / Math.max(cuantos(dia), 1))} por ${DIAS[dia]})`);
+    }
+    return lineas.join('\n');
+}
+
+function simularRecorte(db, a) {
+    const porcentaje = Number(a.porcentaje);
+    if (!(porcentaje > 0 && porcentaje <= 100)) throw new ErrorHerramienta('"porcentaje" debe ser un número de 1 a 100.');
+    if (!a.categoria && !a.texto) throw new ErrorHerramienta('Indica la categoría o el texto del gasto a reducir.');
+    const meses = entero(a.meses, 1, 12, 3);
+    // Solo meses completos: del día 1 de hace N meses al último día del mes pasado
+    const [anio, mes] = hoy().split('-').map(Number);
+    const desde = new Date(Date.UTC(anio, mes - 1 - meses, 1)).toISOString().slice(0, 10);
+    const hasta = new Date(Date.UTC(anio, mes - 1, 0)).toISOString().slice(0, 10);
+    const { filas, filtros } = filtrar(db, db.transaccionesEntre(desde, hasta), { tipo: 'Gasto', categoria: a.categoria, texto: a.texto });
+    const total = sumar(filas, 'Gasto');
+    if (!total) return `No hubo gastos del ${desde} al ${hasta} con esos filtros (${filtros}), así que no hay ahorro que calcular.`;
+    const promedio = total / meses;
+    const ahorro = (promedio * porcentaje) / 100;
+    return [
+        `Gasto de referencia del ${desde} al ${hasta} (${meses} meses completos; filtros: ${filtros}): ${pesos(total)}, en promedio ${pesos(promedio)} al mes.`,
+        `Si lo reduces ${porcentaje}%: gastarías ${pesos(promedio - ahorro)} al mes y ahorrarías ${pesos(ahorro)} al mes, ${pesos(ahorro * 6)} en 6 meses y ${pesos(ahorro * 12)} en un año.`,
+    ].join('\n');
+}
+
+// Palabras que delatan la categoría de un movimiento. Si coinciden varias, gana la más larga
+// ("uber eats" es Comida aunque "uber" sea Transporte).
+const PALABRAS_CATEGORIA = Object.entries({
+    Comida: ['uber eats', 'rappi', 'didi food', 'restaurante', 'taqueria', 'tacos', 'starbucks', 'cafe', 'cafeteria', 'oxxo',
+        '7 eleven', 'super', 'supermercado', 'walmart', 'soriana', 'chedraui', 'bodega aurrera', 'aurrera', 'costco', 'sams',
+        'la comer', 'mercado', 'panaderia', 'pizza', 'burger', 'mcdonalds', 'kfc', 'comida'],
+    Transporte: ['uber', 'didi', 'cabify', 'oxxo gas', 'gasolina', 'gasolinera', 'pemex', 'estacionamiento', 'caseta', 'peaje', 'metro',
+        'autobus', 'taxi', 'transporte'],
+    Entretenimiento: ['netflix', 'spotify', 'disney', 'hbo', 'prime video', 'cine', 'cinepolis', 'cinemex', 'steam',
+        'playstation', 'xbox', 'nintendo', 'youtube'],
+    Servicios: ['cfe', 'luz', 'agua', 'gas', 'telmex', 'izzi', 'totalplay', 'megacable', 'telcel', 'movistar', 'internet',
+        'telefono', 'celular'],
+    Salud: ['farmacia', 'farmacias', 'doctor', 'medico', 'hospital', 'laboratorio', 'dentista', 'consulta', 'medicinas'],
+    Compras: ['amazon', 'mercado libre', 'mercadolibre', 'liverpool', 'coppel', 'shein', 'zara', 'palacio de hierro', 'sears',
+        'home depot', 'ropa', 'zapatos'],
+    Vivienda: ['renta', 'hipoteca', 'mantenimiento', 'predial'],
+    Educación: ['colegiatura', 'escuela', 'universidad', 'curso', 'udemy', 'coursera', 'libreria', 'libro', 'libros'],
+    Sueldo: ['nomina', 'sueldo', 'salario', 'quincena'],
+}).flatMap(([categoria, palabras]) => palabras.map((p) => ({ categoria, palabra: p, regex: new RegExp(`(^|[^a-z0-9])${p}([^a-z0-9]|$)`) })));
+
+function sugerirCategorias(db, a) {
+    const { desde, hasta } = rangoOpcional(a, '0000-01-01');
+    const todas = db.transaccionesEntre('0000-01-01', '9999-12-31');
+    // La categoría que más se usó para cada concepto (y tipo), sin contar "Otros"
+    const usadas = new Map();
+    for (const t of todas) {
+        if (t.categoria === 'Otros') continue;
+        const clave = `${t.tipo}|${claveConcepto(t.descripcion)}`;
+        const cuenta = usadas.get(clave) || new Map();
+        cuenta.set(t.categoria, (cuenta.get(t.categoria) || 0) + 1);
+        usadas.set(clave, cuenta);
+    }
+    const sugerencia = (t) => {
+        const previas = usadas.get(`${t.tipo}|${claveConcepto(t.descripcion)}`);
+        if (previas) return `${[...previas].sort((x, y) => y[1] - x[1])[0][0]} (ya usaste esa categoría en movimientos iguales)`;
+        const texto = normalizar(t.descripcion);
+        const coincidencia = PALABRAS_CATEGORIA
+            .filter((p) => (t.tipo === 'Ingreso') === (p.categoria === 'Sueldo') && p.regex.test(texto))
+            .sort((x, y) => y.palabra.length - x.palabra.length)[0];
+        return coincidencia ? `${coincidencia.categoria} (por el nombre)` : null;
+    };
+
+    const otros = todas.filter((t) => t.categoria === 'Otros' && t.fecha >= desde && t.fecha <= hasta);
+    if (!otros.length) return 'No hay movimientos en la categoría "Otros" en ese periodo.';
+    return [
+        `Movimientos en "Otros"${a.desde || a.hasta ? ` del ${desde} al ${hasta}` : ''}: ${otros.length}.` +
+        (otros.length > 25 ? ' Se muestran los 25 más recientes:' : ''),
+        ...otros.slice(0, 25).map((t) => {
+            const s = sugerencia(t);
+            return `- ${t.fecha} | ${limpiar(t.descripcion)} | ${t.tipo} ${pesos(t.cantidad)} → ${s ? `sugerida: ${s}` : 'sin sugerencia de la app'}`;
+        }),
+        'Para cambiar la categoría, el usuario abre el movimiento en la pestaña Movimientos.',
+    ].join('\n');
+}
+
 const DEFINICIONES = Object.entries(herramientas).map(([nombre, h]) => ({
     type: 'function',
     function: {
@@ -409,6 +783,7 @@ Reglas:
 - Fechas en formato AAAA-MM-DD. "Este mes" va del día 1 a hoy; "el mes pasado" es el mes completo anterior; "este año" va del 1 de enero a hoy. Si no dicen el año, usa el actual (o el anterior si la fecha quedaría en el futuro).
 - Responde en español neutro, breve y directo. Usa listas con guiones y **negritas** para lo importante. No uses tablas.
 - Si una consulta no encuentra nada, dilo.
+- Si sugieres categorías, aclara que el usuario las cambia en la pestaña Movimientos.
 Cuentas del usuario: ${cuentas}.
 Categorías: ${CATEGORIAS.join(', ')}.`;
 }
@@ -416,10 +791,58 @@ Categorías: ${CATEGORIAS.join(', ')}.`;
 // Quita el razonamiento que algunos modelos escriben entre <think> y </think>
 const sinRazonamiento = (texto) => texto.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trimStart();
 
+// Mensajes del chat que se guardan para verlos al volver a abrir la app
+const MAX_MENSAJES_GUARDADOS = 100;
+// Lo que se reenvía de cada respuesta anterior, para no llenar la memoria del modelo
+const MAX_RESPUESTA_HISTORIAL = 1500;
+
+const esTexto = (v, max = 100000) => typeof v === 'string' && v.length <= max;
+
+// Solo se cargan mensajes con la forma esperada, por si el archivo se dañó o se editó a mano
+function mensajeValido(m) {
+    if (typeof m !== 'object' || m === null || !['usuario', 'asistente'].includes(m.rol) || !esTexto(m.texto)) return null;
+    return {
+        rol: m.rol,
+        texto: m.texto,
+        ...(esTexto(m.nota, 1000) && m.nota ? { nota: m.nota } : {}),
+        ...(m.error === true ? { error: true } : {}),
+        ...(Array.isArray(m.datos)
+            ? { datos: m.datos.filter((d) => esTexto(d?.titulo, 300) && esTexto(d?.resultado)).map((d) => ({ titulo: d.titulo, resultado: d.resultado })) }
+            : {}),
+    };
+}
+
 function crearAsistente({ db, carpetaDatos }) {
     const rutaConfig = path.join(carpetaDatos, 'asistente.json');
-    let historial = [];
+    const rutaConversacion = path.join(carpetaDatos, 'asistente-conversacion.json');
     let controlador = null;
+    // Cambia con cada "Nueva conversación": una respuesta que termina después ya no se agrega
+    let sesion = 0;
+    // historial: lo que se reenvía al modelo; mensajes: lo que se ve en el chat
+    let { historial, mensajes } = cargarConversacion();
+
+    function cargarConversacion() {
+        try {
+            const c = JSON.parse(fs.readFileSync(rutaConversacion, 'utf8'));
+            return {
+                historial: (Array.isArray(c.historial) ? c.historial : [])
+                    .filter((m) => ['user', 'assistant'].includes(m?.role) && esTexto(m.content))
+                    .map((m) => ({ role: m.role, content: m.content }))
+                    .slice(-MAX_HISTORIAL),
+                mensajes: (Array.isArray(c.mensajes) ? c.mensajes : []).map(mensajeValido).filter(Boolean).slice(-MAX_MENSAJES_GUARDADOS),
+            };
+        } catch {
+            return { historial: [], mensajes: [] };
+        }
+    }
+
+    function guardarConversacion() {
+        try {
+            fs.writeFileSync(rutaConversacion, JSON.stringify({ historial, mensajes }), 'utf8');
+        } catch (err) {
+            console.error('[asistente] No se pudo guardar la conversación', err);
+        }
+    }
 
     function leerConfig() {
         try {
@@ -476,13 +899,13 @@ function crearAsistente({ db, carpetaDatos }) {
 
     // Una vuelta con el modelo, con la respuesta en streaming. Devuelve el texto y las herramientas
     // que pidió usar. alTexto recibe el texto visible acumulado cada vez que llega un pedazo.
-    async function consultarModelo(config, mensajes, { conHerramientas, alTexto, signal }) {
+    async function consultarModelo(config, mensajesModelo, { conHerramientas, alTexto, signal }) {
         const r = await pedir(`${config.url}/v1/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 model: config.modelo,
-                messages: mensajes,
+                messages: mensajesModelo,
                 ...(conHerramientas ? { tools: DEFINICIONES } : {}),
                 stream: true,
                 temperature: 0.2,
@@ -538,49 +961,91 @@ function crearAsistente({ db, carpetaDatos }) {
         return { texto: sinRazonamiento(texto).trim(), llamadas: llamadas.filter(Boolean) };
     }
 
+    // Consultas que la app hace por su cuenta, antes de preguntar al modelo (resumen del mes,
+    // explicar un periodo de Análisis): se agregan a la conversación como si el modelo las hubiera
+    // pedido, y él solo las explica. Devuelve los mensajes y los datos para "Ver datos consultados".
+    function consultasPrevias(llamadas) {
+        const tool_calls = llamadas.map(([nombre, args], i) => ({
+            id: `previa_${i}`, type: 'function', function: { name: nombre, arguments: JSON.stringify(args) },
+        }));
+        const datos = [];
+        const respuestas = tool_calls.map((tc) => {
+            const resultado = ejecutarHerramienta(db, tc.function.name, tc.function.arguments);
+            datos.push({ titulo: textoDeEstado(tc.function.name, tc.function.arguments).replace(/…$/, ''), resultado });
+            return { role: 'tool', tool_call_id: tc.id, content: resultado };
+        });
+        return { mensajesPrevios: [{ role: 'assistant', content: null, tool_calls }, ...respuestas], datos };
+    }
+
     // Responde una pregunta: el modelo puede pedir herramientas varias veces antes de contestar.
-    // turno trae los mensajes nuevos (la pregunta y, en el resumen, los datos ya consultados).
-    async function conversar(turno, alEvento) {
+    // etiqueta es lo que se ve en el chat como pregunta; pregunta, lo que recibe el modelo.
+    // Resuelve con { texto, datos }, donde datos son las consultas que se hicieron.
+    async function conversar({ etiqueta, pregunta, previas = [] }, alEvento) {
         if (controlador) throw new ErrorAsistente('Espera a que termine la respuesta anterior.');
         const config = leerConfig();
         if (!config.modelo) throw new ErrorAsistente('Primero elige qué modelo usar con el botón ⚙ Modelo.');
 
         controlador = new AbortController();
         const signal = AbortSignal.any([controlador.signal, AbortSignal.timeout(TIEMPO_MAXIMO)]);
-        const mensajes = [...turno];
+        const usuario = { role: 'user', content: pregunta };
+        const { mensajesPrevios, datos } = previas.length ? consultasPrevias(previas) : { mensajesPrevios: [], datos: [] };
+        const turno = [usuario, ...mensajesPrevios];
+        let parcial = '';
+        const miSesion = sesion;
+        const vigente = () => miSesion === sesion;
+        mensajes.push({ rol: 'usuario', texto: etiqueta });
         try {
             for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
-                alEvento({ tipo: 'estado', texto: vuelta === 0 ? 'Pensando…' : 'Escribiendo la respuesta…' });
+                alEvento({ tipo: 'estado', texto: vuelta === 0 && !previas.length ? 'Pensando…' : 'Escribiendo la respuesta…' });
                 const { texto, llamadas } = await consultarModelo(config, [
                     { role: 'system', content: instrucciones(db) },
                     ...historial,
-                    ...mensajes,
+                    ...turno,
                 ], {
                     // En la última vuelta ya no se ofrecen herramientas, para que conteste con lo que tiene
                     conHerramientas: vuelta < MAX_VUELTAS - 1,
-                    alTexto: (t) => alEvento({ tipo: 'texto', texto: t }),
+                    alTexto: (t) => {
+                        parcial = t;
+                        alEvento({ tipo: 'texto', texto: t });
+                    },
                     signal,
                 });
                 if (!llamadas.length) {
                     const respuesta = texto || 'No obtuve una respuesta del modelo. Intenta preguntarlo de otra forma.';
-                    historial = [...historial, turno[0], { role: 'assistant', content: respuesta }].slice(-MAX_HISTORIAL);
-                    return respuesta;
+                    if (vigente()) {
+                        historial = [...historial, usuario, { role: 'assistant', content: respuesta.slice(0, MAX_RESPUESTA_HISTORIAL) }]
+                            .slice(-MAX_HISTORIAL);
+                        mensajes.push({ rol: 'asistente', texto: respuesta, datos });
+                    }
+                    return { texto: respuesta, datos };
                 }
                 // Lo que haya escrito antes de pedir datos no es la respuesta final
+                parcial = '';
                 alEvento({ tipo: 'texto', texto: '' });
                 const conId = llamadas.map((l, i) => ({ ...l, id: l.id || `llamada_${vuelta}_${i}` }));
-                mensajes.push({
+                turno.push({
                     role: 'assistant',
                     content: texto || null,
                     tool_calls: conId.map((l) => ({ id: l.id, type: 'function', function: { name: l.nombre, arguments: l.argumentos || '{}' } })),
                 });
                 for (const l of conId) {
-                    alEvento({ tipo: 'estado', texto: textoDeEstado(l.nombre, l.argumentos) });
-                    mensajes.push({ role: 'tool', tool_call_id: l.id, content: ejecutarHerramienta(db, l.nombre, l.argumentos) });
+                    const titulo = textoDeEstado(l.nombre, l.argumentos);
+                    alEvento({ tipo: 'estado', texto: titulo });
+                    const resultado = ejecutarHerramienta(db, l.nombre, l.argumentos);
+                    datos.push({ titulo: titulo.replace(/…$/, ''), resultado });
+                    turno.push({ role: 'tool', tool_call_id: l.id, content: resultado });
                 }
             }
             throw new ErrorAsistente('El modelo no llegó a una respuesta. Intenta preguntarlo de otra forma.');
+        } catch (err) {
+            // Se guarda lo que alcanzó a escribir (si se detuvo a medias) junto con el motivo
+            if (vigente()) mensajes.push(parcial
+                ? { rol: 'asistente', texto: parcial, nota: err.message, datos }
+                : { rol: 'asistente', texto: err.message, error: true });
+            throw err;
         } finally {
+            mensajes = mensajes.slice(-MAX_MENSAJES_GUARDADOS);
+            guardarConversacion();
             controlador = null;
         }
     }
@@ -589,33 +1054,48 @@ function crearAsistente({ db, carpetaDatos }) {
         config: leerConfig,
         guardarConfig,
         modelos,
+        conversacion: () => mensajes,
 
-        preguntar: (texto, alEvento) => conversar([{ role: 'user', content: texto }], alEvento),
+        preguntar: (texto, alEvento) => conversar({ etiqueta: texto, pregunta: texto }, alEvento),
 
-        // Los datos del mes se consultan directamente (sin esperar a que el modelo pida la
-        // herramienta) y el modelo solo los explica
+        // El resumen de un mes ('AAAA-MM'): los datos se consultan sin esperar a que el modelo los pida
         resumen(mes, alEvento) {
             const [anio, m] = mes.split('-').map(Number);
-            const argumentos = JSON.stringify({ mes });
-            return conversar([
-                {
-                    role: 'user',
-                    content: `Hazme el resumen de ${nombreMes(anio, m)}: en qué se fue el dinero, qué cambió respecto al mes anterior y cómo van los presupuestos.`,
-                },
-                {
-                    role: 'assistant',
-                    content: null,
-                    tool_calls: [{ id: 'resumen', type: 'function', function: { name: 'resumen_del_mes', arguments: argumentos } }],
-                },
-                { role: 'tool', tool_call_id: 'resumen', content: ejecutarHerramienta(db, 'resumen_del_mes', argumentos) },
-            ], alEvento);
+            return conversar({
+                etiqueta: `Resumen de ${nombreMes(anio, m)}`,
+                pregunta: `Hazme el resumen de ${nombreMes(anio, m)}: en qué se fue el dinero, qué cambió respecto al mes anterior y cómo van los presupuestos.`,
+                previas: [['resumen_del_mes', { mes }]],
+            }, alEvento);
+        },
+
+        // Explica el periodo y la cuenta que se están viendo en Análisis
+        explicar({ desde, hasta, id_cuenta, etiqueta }, alEvento) {
+            const cuenta = id_cuenta === null ? null : db.grupos.cuentas.listar().find((c) => c.id_cuenta === id_cuenta)?.nombre;
+            if (id_cuenta !== null && !cuenta) throw new ErrorAsistente('Esa cuenta ya no existe.');
+            // "Todo" llega como 1900-01-01 a 9999-12-31: se ajusta a los datos que hay de verdad
+            if (hasta > hoy()) hasta = hoy();
+            const movimientos = db.transaccionesEntre(desde, hasta);
+            if (movimientos.length && desde < movimientos[movimientos.length - 1].fecha) desde = movimientos[movimientos.length - 1].fecha;
+            if (desde > hasta) desde = hasta;
+            const filtro = cuenta ? { cuenta } : {};
+            return conversar({
+                etiqueta,
+                pregunta: `Explícame mis finanzas del ${desde} al ${hasta}${cuenta ? ` en la cuenta ${cuenta}` : ''}: en qué se fue el dinero, qué destaca y un consejo práctico.`,
+                previas: [
+                    ['buscar_movimientos', { desde, hasta, ...filtro, orden: 'mayor_monto', limite: 5 }],
+                    ['totales_por_categoria', { desde, hasta, ...filtro }],
+                ],
+            }, alEvento);
         },
 
         cancelar: () => controlador?.abort(),
 
         reiniciar() {
+            sesion++;
             controlador?.abort();
             historial = [];
+            mensajes = [];
+            guardarConversacion();
         },
     };
 }

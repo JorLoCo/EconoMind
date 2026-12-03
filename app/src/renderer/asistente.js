@@ -4,6 +4,7 @@
 // consultando y el texto que lleva escrito.
 
 let configAsistente = null;
+let conversacionCargada = false;
 let respondiendo = false;
 // Burbuja de la respuesta en curso: { el, estado, inicio }
 let enCurso = null;
@@ -60,6 +61,45 @@ function agregarMensaje(clase, html) {
     return el;
 }
 
+// Debajo de cada respuesta: copiarla y ver las consultas que se le pasaron al modelo, para poder
+// comprobar que no inventó nada
+function pintarRespuesta(el, { texto, datos = [], nota = '', error = false }) {
+    el.classList.toggle('msg-error', error);
+    const contenido = el.querySelector('.msg-texto');
+    if (error) contenido.textContent = texto;
+    else contenido.innerHTML = markdownSeguro(texto);
+    if (nota) el.insertAdjacentHTML('beforeend', `<p class="msg-nota">${escapar(nota)}</p>`);
+    if (error) return;
+    const pie = document.createElement('div');
+    pie.className = 'msg-pie';
+    if (datos.length) {
+        pie.insertAdjacentHTML('beforeend', `<details class="msg-datos">
+            <summary>Ver datos consultados (${datos.length})</summary>
+            ${datos.map((d) => `<p class="msg-datos-titulo">${escapar(d.titulo)}</p><pre>${escapar(d.resultado)}</pre>`).join('')}
+        </details>`);
+    }
+    const copiar = document.createElement('button');
+    copiar.type = 'button';
+    copiar.className = 'btn-link msg-copiar';
+    copiar.textContent = 'Copiar';
+    copiar.addEventListener('click', async () => {
+        try {
+            await api.copiar(texto);
+            mostrarAviso('Respuesta copiada.');
+        } catch (err) {
+            mostrarAviso(err.message, { error: true });
+        }
+    });
+    pie.prepend(copiar);
+    el.append(pie);
+}
+
+// Un mensaje guardado de una sesión anterior
+function pintarGuardado(m) {
+    if (m.rol === 'usuario') return agregarMensaje('msg-usuario', escapar(m.texto));
+    pintarRespuesta(agregarMensaje('msg-asistente', '<div class="msg-texto"></div>'), m);
+}
+
 function mostrarEstado(texto) {
     if (!enCurso) return;
     enCurso.estado = texto;
@@ -99,19 +139,17 @@ async function conversar(textoUsuario, pedir) {
     ponerOcupado(true);
     alFinal(true);
     try {
-        const respuesta = await pedir();
-        el.querySelector('.msg-texto').innerHTML = markdownSeguro(respuesta);
+        const { texto, datos } = await pedir();
+        el.querySelector('.msg-estado').remove();
+        pintarRespuesta(el, { texto, datos });
     } catch (err) {
+        el.querySelector('.msg-estado')?.remove();
         // Si ya había escrito algo (p. ej. se detuvo a medias), se conserva y se avisa debajo
-        if (enCurso.texto) {
-            el.insertAdjacentHTML('beforeend', `<p class="msg-nota">${escapar(err.message)}</p>`);
-        } else {
-            el.classList.add('msg-error');
-            el.querySelector('.msg-texto').textContent = err.message;
-        }
+        pintarRespuesta(el, enCurso.texto
+            ? { texto: enCurso.texto, nota: err.message }
+            : { texto: err.message, error: true });
     } finally {
         clearInterval(reloj);
-        el.querySelector('.msg-estado').remove();
         enCurso = null;
         ponerOcupado(false);
         alFinal();
@@ -129,6 +167,21 @@ function pedirResumen(desplazamiento) {
     const { desde } = rangoMes(desplazamiento);
     const [anio, mes] = desde.split('-').map(Number);
     return conversar(`Resumen de ${MESES_LARGOS[mes - 1]} ${anio}`, () => api.asistente.resumen(desde.slice(0, 7)));
+}
+
+// Botón de Análisis: abre el asistente y le pide explicar el periodo y la cuenta elegidos allí
+async function explicarAnalisis() {
+    const rango = rangoPeriodo($('analisisPeriodo').value);
+    const sel = $('analisisCuenta');
+    const periodo = {
+        desde: rango.desde,
+        hasta: rango.hasta,
+        id_cuenta: sel.value ? Number(sel.value) : null,
+        etiqueta: `Explícame: ${rango.texto.toLowerCase()} · ${sel.selectedOptions[0]?.textContent || 'Todas las cuentas'}`,
+    };
+    await mostrarVista('asistente');
+    if (respondiendo) return mostrarAviso('Espera a que el asistente termine de responder.');
+    return conversar(periodo.etiqueta, () => api.asistente.explicar(periodo));
 }
 
 // ---------------- Modelo ----------------
@@ -217,9 +270,20 @@ $('btnChatNuevo').addEventListener('click', async () => {
 });
 
 $('btnChatModelo').addEventListener('click', () => elegirModelo());
+$('btnExplicarAnalisis').addEventListener('click', () => explicarAnalisis());
 
 vistas.asistente = async () => {
     configAsistente = await api.asistente.config();
     pintarModelo();
+    // La conversación de la sesión anterior se muestra una sola vez, al abrir la pestaña
+    if (!conversacionCargada) {
+        conversacionCargada = true;
+        try {
+            (await api.asistente.conversacion()).forEach(pintarGuardado);
+            alFinal(true);
+        } catch (err) {
+            mostrarAviso(err.message, { error: true });
+        }
+    }
     $('chatTexto').focus();
 };

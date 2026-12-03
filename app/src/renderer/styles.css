@@ -607,6 +607,16 @@ td.acciones-fila { text-align: right; white-space: nowrap; width: 1%; }
 .msg-texto:not(:empty) + .msg-estado { margin-top: 8px; }
 @keyframes girar { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .msg-estado::before { animation: none; } }
+.msg-pie { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 8px; border-top: 1px solid var(--background-color); padding-top: 6px; }
+.msg-copiar { padding: 0; font-size: 12px; color: var(--muted); }
+.msg-copiar:hover { color: var(--primary-color); }
+.msg-datos { font-size: 12px; color: var(--muted); flex: 1; min-width: 0; }
+.msg-datos summary { cursor: pointer; }
+.msg-datos-titulo { font-weight: 600; margin-top: 8px; }
+.msg-datos pre {
+    white-space: pre-wrap; font-family: Consolas, "Segoe UI", monospace; font-size: 12px; color: var(--text-color);
+    background: var(--surface-soft); border-radius: 6px; padding: 8px 10px; margin-top: 4px; max-height: 260px; overflow-y: auto;
+}
 .chat-entrada {
     position: sticky; bottom: 0; display: flex; gap: 8px; align-items: flex-end;
     background: var(--background-color); padding: 12px 0 4px;
