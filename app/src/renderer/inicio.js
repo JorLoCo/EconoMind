@@ -1,5 +1,5 @@
 // Inicio: lo primero que se ve al abrir la app. Cuánto dinero hay, cómo va el mes, qué presupuestos
-// se están acabando, qué pagos vienen y los últimos movimientos; cada cosa lleva a su detalle.
+// se están acabando, qué movimientos recurrentes vienen y los últimos movimientos; cada cosa lleva a su detalle.
 
 const MAX_RECIENTES = 8;
 
@@ -44,7 +44,7 @@ async function cargarInicio() {
     // ---- Cuentas ----
     $('inicioCuentas').innerHTML = cuentas.map((c) => `
         <li data-cuenta="${c.id_cuenta}" tabindex="0" role="button">
-            <span class="nombre"><span class="punto-color" data-color="${c.color}"></span>${escapar(c.nombre)}</span>
+            <span class="nombre"><span class="punto-color" data-color="${c.color}"></span><span class="texto-corto" title="${escapar(c.nombre)}">${escapar(c.nombre)}</span></span>
             ${c.apartado > 0 ? desgloseMetas(c) : `<span class="saldo ${c.saldo < 0 ? 'alerta' : ''}">${moneda.format(c.saldo)}</span>`}
         </li>`).join('');
     aplicarColores($('inicioCuentas'));
@@ -74,12 +74,12 @@ async function cargarInicio() {
         irACuenta(p.id_cuenta, p.id_subcuenta, p.id_presupuesto);
     });
 
-    // ---- Próximos pagos ----
+    // ---- Próximos movimientos recurrentes ----
     const proximos = recurrentes.filter((r) => r.proxima <= hoy(DIAS_PROXIMOS));
     $('inicioProximosPanel').hidden = !proximos.length;
     $('inicioProximos').innerHTML = proximos.slice(0, 5).map((r) => `
         <li>
-            <span class="nombre"><span class="cuando">${cuandoTexto(r.proxima)}</span> ${escapar(r.descripcion)}</span>
+            <span class="nombre"><span class="cuando">${cuandoTexto(r.proxima)}</span> <span class="texto-corto" title="${escapar(r.descripcion)}">${escapar(r.descripcion)}</span></span>
             <span class="saldo ${r.tipo === 'Gasto' ? 'gasto' : 'ingreso'}">${r.tipo === 'Gasto' ? '−' : '+'}${moneda.format(r.cantidad)}</span>
         </li>`).join('');
 

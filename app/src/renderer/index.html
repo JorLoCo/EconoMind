@@ -22,7 +22,7 @@
         <div class="menu-contenedor">
             <button class="btn-topbar" id="btnMenuDatos" title="Tus datos: exportar, respaldar" aria-haspopup="true" aria-expanded="false">⚙</button>
             <div class="menu" id="menuDatos" hidden>
-                <button data-accion="exportar">Exportar a Excel (CSV)<small>Todas tus transacciones en un archivo</small></button>
+                <button data-accion="exportar">Exportar a Excel (CSV)<small>Todos tus movimientos en un archivo</small></button>
                 <button data-accion="respaldar">Crear respaldo<small>Una copia de todos tus datos</small></button>
                 <button data-accion="carpeta">Abrir carpeta de datos<small>Donde EconoMind guarda todo</small></button>
             </div>
@@ -89,7 +89,7 @@
                             </section>
                             <section class="panel" id="inicioProximosPanel" hidden>
                                 <div class="panel-head">
-                                    <h2>Próximos pagos</h2>
+                                    <h2>Próximos movimientos</h2>
                                     <button class="btn-link" data-ir="recurrentes">Ver →</button>
                                 </div>
                                 <ul id="inicioProximos" class="mini-lista"></ul>
@@ -181,14 +181,14 @@
                     <button class="btn btn-ghost btn-small" id="btnExplicarAnalisis" title="El asistente te explica el periodo y la cuenta que estás viendo">Explícame esto</button>
                 </div>
                 <div class="filtros">
-                    <select id="analisisPeriodo">
+                    <select id="analisisPeriodo" aria-label="Periodo">
                         <option value="mes">Este mes</option>
                         <option value="mesPasado">Mes pasado</option>
                         <option value="3meses">Últimos 3 meses</option>
                         <option value="anio">Este año</option>
                         <option value="todo">Todo</option>
                     </select>
-                    <select id="analisisCuenta"></select>
+                    <select id="analisisCuenta" aria-label="Cuenta"></select>
                 </div>
                 <div class="resumen resumen-3">
                     <div class="tarjeta"><span>Ingresos</span><strong id="anIngresos"></strong></div>
@@ -311,7 +311,7 @@
 
     <!-- Modal para formularios -->
     <div id="modalFondo" class="modal-fondo" hidden>
-        <form id="modalForm" class="modal">
+        <form id="modalForm" class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitulo">
             <h3 id="modalTitulo"></h3>
             <p id="modalIntro" class="muted modal-intro" hidden></p>
             <div id="modalCampos"></div>

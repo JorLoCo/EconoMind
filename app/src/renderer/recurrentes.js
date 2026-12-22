@@ -1,4 +1,4 @@
-// Movimientos recurrentes (renta, sueldo, suscripciones) y recordatorios de pagos próximos.
+// Movimientos recurrentes (renta, sueldo, suscripciones) y recordatorios de los que vienen.
 // El proceso principal los registra como transacciones cuando llega su fecha (ver main.js).
 
 const DIAS_PROXIMOS = 7;
@@ -10,13 +10,13 @@ function cuandoTexto(fecha) {
     return `En ${dias} días`;
 }
 
-// Número junto a la pestaña con los pagos de los próximos días
+// Número junto a la pestaña con los movimientos de los próximos días
 async function actualizarAvisoRecurrentes() {
     const limite = hoy(DIAS_PROXIMOS);
     const n = (await api.recurrentes.listar()).filter((r) => r.proxima <= limite).length;
     $('avisoRecurrentes').textContent = n;
     $('avisoRecurrentes').hidden = n === 0;
-    $('avisoRecurrentes').title = `${n} ${n === 1 ? 'pago' : 'pagos'} en los próximos ${DIAS_PROXIMOS} días`;
+    $('avisoRecurrentes').title = `${n} ${n === 1 ? 'movimiento' : 'movimientos'} en los próximos ${DIAS_PROXIMOS} días`;
 }
 
 async function cargarRecurrentes() {
@@ -44,10 +44,11 @@ async function cargarRecurrentes() {
             <td>${escapar(r.frecuencia)}</td>
             <td class="num ${r.tipo === 'Gasto' ? 'gasto' : 'ingreso'}">${r.tipo === 'Gasto' ? '−' : '+'}${moneda.format(r.cantidad)}</td>
             <td class="acciones-fila">
-                <button class="icono-btn visible" data-accion="eliminar" title="Dejar de registrar" aria-label="Eliminar">✕</button>
+                <button class="icono-btn visible" data-accion="editar" title="Editar" aria-label="Editar ${escapar(r.descripcion)}">✎</button>
+                <button class="icono-btn visible" data-accion="eliminar" title="Dejar de registrar" aria-label="Dejar de registrar ${escapar(r.descripcion)}">✕</button>
             </td>
         </tr>`).join('');
-    // Clic en la fila: editar; en ✕: eliminar
+    // Clic en la fila o en su botón Editar: editar; en ✕: eliminar
     tbody.onclick = (e) => {
         const fila = e.target.closest('tr[data-id]');
         if (!fila) return;

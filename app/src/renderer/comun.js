@@ -8,6 +8,10 @@ const CATEGORIAS = [
 ];
 const TIPOS_CUENTA = ['Bancaria', 'Efectivo', 'Tarjeta de crédito', 'Ahorro', 'Otra'];
 const FRECUENCIAS = ['Semanal', 'Quincenal', 'Mensual', 'Bimestral', 'Anual'];
+const NOMBRES_COLOR = {
+    '#2a78d6': 'Azul', '#eb6834': 'Naranja', '#1baf7a': 'Verde agua', '#eda100': 'Amarillo',
+    '#e87ba4': 'Rosa', '#008300': 'Verde', '#4a3aa7': 'Morado', '#e34948': 'Rojo',
+};
 const COLORES_SUBCUENTA = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948'];
 
 // Un ícono por categoría para reconocer los movimientos de un vistazo, sin leer
@@ -172,7 +176,42 @@ function vincularPresupuestos(selSubcuenta, selPresupuesto, presupuestos, valorI
 const NINGUNO = '-1';
 const idPresupuesto = (valor) => (valor === NINGUNO || valor === '' ? null : Number(valor));
 
+// ---------------- Foco ----------------
+// Las listas se vuelven a dibujar tras cada cambio y el elemento enfocado desaparece. Esto recuerda
+// su lugar dentro de la lista y devuelve la función que enfoca lo que haya quedado ahí.
+const ENFOCABLES = 'button:not([disabled]), input:not([type="hidden"]), select, textarea, summary, [tabindex="0"]';
+const seVe = (el) => el.isConnected && el.getClientRects().length > 0;
+
+function recordarFoco() {
+    const el = document.activeElement;
+    if (!el || el === document.body) return () => {};
+    const lista = el.parentElement.closest('[id]');
+    const lugar = lista ? [...lista.querySelectorAll(ENFOCABLES)].indexOf(el) : -1;
+    return () => {
+        if (seVe(el)) return el.focus();
+        const quedan = lista ? [...lista.querySelectorAll(ENFOCABLES)].filter(seVe) : [];
+        (quedan[Math.min(Math.max(lugar, 0), quedan.length - 1)] ?? document.querySelector('.pestana.activa')).focus();
+    };
+}
+
+// Ejecuta algo que redibuja la pantalla y, si con eso se perdió el foco, lo devuelve a su lugar
+async function conservandoFoco(fn) {
+    const devolver = recordarFoco();
+    await fn();
+    if (document.activeElement === document.body) devolver();
+}
+
+// Con una ventana abierta, lo de atrás no recibe foco ni clics
+function bloquearFondo() {
+    const dialogo = !$('dialogoFondo').hidden;
+    document.querySelectorAll('.topbar, .layout').forEach((el) => { el.inert = modalAbierto(); });
+    $('modalFondo').inert = dialogo;
+}
+
 // ---------------- Modal ----------------
+let devolverFocoModal = () => {};
+let modalTocado = false; // si ya se escribió o eligió algo que se perdería al cerrar
+
 // Muestra el modal con el contenido ya armado. alGuardar(otro) devuelve un texto de error, o nada si
 // salió bien; otro = true cuando se pulsó "Guardar y agregar otro" (el modal se queda abierto).
 // opciones: { intro, textoGuardar, alEliminar, conOtro }
@@ -206,6 +245,7 @@ function abrirModal(titulo, html, alGuardar, { intro = '', textoGuardar = 'Guard
                 return;
             }
             $('modalError').textContent = '';
+            modalTocado = false;
             if (!otro) cerrarFormulario();
         } catch (err) {
             $('modalError').textContent = err.message;
@@ -214,7 +254,10 @@ function abrirModal(titulo, html, alGuardar, { intro = '', textoGuardar = 'Guard
         }
     };
 
+    if ($('modalFondo').hidden) devolverFocoModal = recordarFoco();
+    modalTocado = false;
     $('modalFondo').hidden = false;
+    bloquearFondo();
     $('modalCampos').querySelector('input:not([type="hidden"]), select')?.focus();
 }
 
@@ -229,9 +272,10 @@ function abrirFormulario(titulo, campos, alGuardar, opciones = {}) {
         if (c.type === 'select') {
             control = `<select id="f_${c.id}" ${req}>${opcionesHtml(c.options, c.value)}</select>`;
         } else if (c.type === 'color') {
-            control = `<div class="paleta-colores" data-paleta="${c.id}">${c.options.map((color) =>
+            control = `<div class="paleta-colores" role="group" aria-label="${escapar(c.label)}" data-paleta="${c.id}">${c.options.map((color) =>
                 `<button type="button" class="color-op ${color === c.value ? 'seleccionado' : ''}"
-                    data-color="${escapar(color)}" aria-label="${escapar(color)}"></button>`).join('')}
+                    data-color="${escapar(color)}" aria-label="${NOMBRES_COLOR[color] ?? color}" title="${NOMBRES_COLOR[color] ?? color}"
+                    aria-pressed="${color === c.value}"></button>`).join('')}
                 </div><input type="hidden" id="f_${c.id}" value="${escapar(c.value ?? c.options[0])}">`;
         } else {
             control = `<input id="f_${c.id}" type="${c.type || 'text'}" value="${escapar(String(c.value ?? ''))}"
@@ -258,42 +302,74 @@ function abrirFormulario(titulo, campos, alGuardar, opciones = {}) {
         contenedor.querySelectorAll('.color-op').forEach((boton) => {
             boton.addEventListener('click', () => {
                 entrada.value = boton.dataset.color;
-                contenedor.querySelectorAll('.color-op').forEach((b) => b.classList.toggle('seleccionado', b === boton));
+                contenedor.querySelectorAll('.color-op').forEach((b) => {
+                    b.classList.toggle('seleccionado', b === boton);
+                    b.setAttribute('aria-pressed', String(b === boton));
+                });
             });
         });
     });
 }
 
 function cerrarFormulario() {
+    if ($('modalFondo').hidden) return;
     $('modalFondo').hidden = true;
+    bloquearFondo();
+    devolverFocoModal();
 }
+
+// Esc o clic fuera: si hay algo escrito, se pregunta antes de perderlo
+async function intentarCerrarFormulario() {
+    if (modalTocado) {
+        const ok = await confirmar({
+            titulo: '¿Descartar lo que escribiste?',
+            mensaje: 'Los datos de este formulario no se han guardado.',
+            aceptar: 'Descartar',
+            cancelar: 'Seguir editando',
+            peligro: true,
+        });
+        if (!ok) return;
+    }
+    cerrarFormulario();
+}
+
+$('modalCampos').addEventListener('input', () => { modalTocado = true; });
+$('modalCampos').addEventListener('click', (e) => {
+    if (e.target.closest('.categoria-op, .color-op, [data-dias], #btnIntercambiar')) modalTocado = true;
+});
 
 const modalAbierto = () => !$('modalFondo').hidden || !$('dialogoFondo').hidden;
 
 $('modalCancelar').addEventListener('click', cerrarFormulario);
 $('modalFondo').addEventListener('mousedown', (e) => {
-    if (e.target === $('modalFondo')) cerrarFormulario();
+    if (e.target === $('modalFondo')) intentarCerrarFormulario();
 });
 
 // ---------------- Confirmación ----------------
 // Reemplaza a confirm(): mismo estilo que la app, botón de peligro en rojo y el texto del botón dice
 // lo que va a pasar ("Eliminar", "Importar"). Resuelve true/false.
 let resolverDialogo = null;
+let devolverFocoDialogo = () => {};
 
-function confirmar({ titulo, mensaje = '', aceptar = 'Aceptar', peligro = false }) {
+function confirmar({ titulo, mensaje = '', aceptar = 'Aceptar', cancelar = 'Cancelar', peligro = false }) {
     resolverDialogo?.(false);
     $('dialogoTitulo').textContent = titulo;
     $('dialogoMensaje').textContent = mensaje;
     $('dialogoMensaje').hidden = !mensaje;
     $('dialogoAceptar').textContent = aceptar;
+    $('dialogoCancelar').textContent = cancelar;
     $('dialogoAceptar').className = peligro ? 'btn btn-peligro' : 'btn';
+    if ($('dialogoFondo').hidden) devolverFocoDialogo = recordarFoco();
     $('dialogoFondo').hidden = false;
+    bloquearFondo();
     $('dialogoCancelar').focus();
     return new Promise((resolver) => { resolverDialogo = resolver; });
 }
 
 function cerrarDialogo(respuesta) {
     $('dialogoFondo').hidden = true;
+    bloquearFondo();
+    devolverFocoDialogo();
     const resolver = resolverDialogo;
     resolverDialogo = null;
     resolver?.(respuesta);
@@ -345,21 +421,27 @@ function mostrarAviso(texto, { deshacer = null, error = false, duracion } = {}) 
 // ---------------- Pestañas ----------------
 // Cada vista registra aquí la función que la recarga (ver inicio.js, app.js, movimientos.js…)
 const vistas = {};
+// Lo que se desplaza: el contenido o, en ventanas muy angostas, la lista de cuentas y el contenido juntos
+const zonaDesplazable = () => (getComputedStyle($('contenido')).overflowY === 'visible' ? document.querySelector('.layout') : $('contenido'));
 let vistaActual = 'inicio';
 
 function mostrarVista(nombre) {
     vistaActual = nombre;
-    document.querySelectorAll('.pestana').forEach((b) => b.classList.toggle('activa', b.dataset.vista === nombre));
+    document.querySelectorAll('.pestana').forEach((b) => {
+        b.classList.toggle('activa', b.dataset.vista === nombre);
+        if (b.dataset.vista === nombre) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+    });
     document.querySelectorAll('.vista').forEach((v) => { v.hidden = v.id !== `vista-${nombre}`; });
     // La lista de cuentas solo tiene sentido en su vista
     $('sidebar').hidden = nombre !== 'cuentas';
-    $('contenido').scrollTop = 0;
+    zonaDesplazable().scrollTop = 0;
     return vistas[nombre]?.();
 }
 
 // Tras cualquier cambio: se recarga lo que se está viendo y el aviso de pagos próximos
 async function refrescarVista() {
-    await vistas[vistaActual]?.();
+    await conservandoFoco(() => vistas[vistaActual]?.());
     actualizarAvisoRecurrentes();
 }
 
@@ -377,7 +459,7 @@ const escribiendo = (el) => el.closest('input, textarea, select, [contenteditabl
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         if (!$('dialogoFondo').hidden) return cerrarDialogo(false);
-        if (!$('modalFondo').hidden) return cerrarFormulario();
+        if (!$('modalFondo').hidden) return intentarCerrarFormulario();
         return cerrarMenuDatos();
     }
     if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey
@@ -389,6 +471,7 @@ document.addEventListener('keydown', (e) => {
 
 // ---------------- Menú de datos (⚙) ----------------
 function cerrarMenuDatos() {
+    if ($('menuDatos').contains(document.activeElement)) $('btnMenuDatos').focus();
     $('menuDatos').hidden = true;
     $('btnMenuDatos').setAttribute('aria-expanded', 'false');
 }

@@ -44,7 +44,7 @@ async function cargarCuentas() {
         ? cuentasCache.map((c) => `
             <li data-id="${c.id_cuenta}" class="${c.id_cuenta === cuentaSeleccionada ? 'activo' : ''}" tabindex="0" role="button">
                 <div class="fila">
-                    <span class="nombre"><span class="punto-color" data-color="${c.color}"></span>${escapar(c.nombre)}</span>
+                    <span class="nombre"><span class="punto-color" data-color="${c.color}"></span><span class="texto-corto" title="${escapar(c.nombre)}">${escapar(c.nombre)}</span></span>
                     <span class="saldo ${c.saldo < 0 ? 'alerta' : ''}">${moneda.format(c.saldo)}</span>
                 </div>
                 <span class="sub">${escapar(c.tipo)}</span>
@@ -64,12 +64,12 @@ async function cargarCuentas() {
 function seleccionarCuenta(id) {
     cuentaSeleccionada = id;
     subcuentaSeleccionada = null;
-    return refrescarCuentas();
+    return conservandoFoco(refrescarCuentas);
 }
 
 function seleccionarSubcuenta(id) {
     subcuentaSeleccionada = id;
-    return mostrarCuenta();
+    return conservandoFoco(mostrarCuenta);
 }
 
 // Desde Inicio (o cualquier otro lado): abrir una cuenta, y opcionalmente una subcuenta y un presupuesto
@@ -302,8 +302,8 @@ function pintarPresupuestos(sub) {
                 <div class="ppto-head">
                     <strong>${escapar(p.nombre)}</strong>
                     <span class="ppto-acciones">
-                        <button type="button" class="icono-btn" data-accion="editar" title="Editar presupuesto" aria-label="Editar presupuesto">✎</button>
-                        <button type="button" class="icono-btn" data-accion="eliminar" title="Eliminar presupuesto" aria-label="Eliminar presupuesto">✕</button>
+                        <button type="button" class="icono-btn" data-accion="editar" title="Editar presupuesto" aria-label="Editar presupuesto ${escapar(p.nombre)}">✎</button>
+                        <button type="button" class="icono-btn" data-accion="eliminar" title="Eliminar presupuesto" aria-label="Eliminar presupuesto ${escapar(p.nombre)}">✕</button>
                     </span>
                 </div>
                 <span class="sub">${escapar(cuando)}</span>

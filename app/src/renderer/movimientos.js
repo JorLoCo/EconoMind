@@ -59,11 +59,11 @@ function filaMovimiento(m, i, alcance, { conSubcuenta = true, conFecha = false }
                 <span class="mov-detalle">${detalle.join('<span class="sep">·</span>')}</span>
             </span>
             <span class="mov-monto ${clase}">${montoConSigno(m.cantidad, signo)}</span>
-            <button class="mov-borrar" data-accion="eliminar" title="Eliminar" aria-label="Eliminar">✕</button>
+            <button class="mov-borrar" data-accion="eliminar" title="Eliminar" aria-label="Eliminar ${escapar(titulo)}">✕</button>
         </div>`;
 }
 
-// Pinta la lista (agrupada por día, con el neto de cada día) y conecta clic/teclado para editar o
+// Pinta la lista (agrupada por día, con el neto de los días que tienen varios) y conecta clic/teclado para editar o
 // eliminar. Devuelve cuántos se pintaron.
 function pintarMovimientos(contenedor, lista, alcance, { agrupar = true, conSubcuenta = true, maximo = Infinity } = {}) {
     const visibles = lista.slice(0, maximo);
@@ -80,7 +80,7 @@ function pintarMovimientos(contenedor, lista, alcance, { agrupar = true, conSubc
             }
             neto = centavos(neto);
             html += `<div class="dia"><span>${escapar(fechaLarga(fecha))}</span>`
-                + `<span class="dia-neto ${neto < 0 ? 'gasto' : neto > 0 ? 'ingreso' : ''}">${neto ? montoConSigno(Math.abs(neto), Math.sign(neto)) : ''}</span></div>`
+                + `<span class="dia-neto ${neto < 0 ? 'gasto' : neto > 0 ? 'ingreso' : ''}">${neto && i - inicio > 1 ? montoConSigno(Math.abs(neto), Math.sign(neto)) : ''}</span></div>`
                 + visibles.slice(inicio, i).map((m, j) => filaMovimiento(m, inicio + j, alcance, { conSubcuenta })).join('');
         }
     } else {
@@ -221,9 +221,9 @@ function crearListaMovimientos(raiz, { periodo = 'todo', selectorCuenta = false,
         const vacio = raiz.querySelector('.movs-vacio');
         vacio.hidden = lista.length > 0;
         vacio.querySelector('p').textContent = estado.todos.length
-            ? 'Ningún movimiento coincide con los filtros.'
+            ? (hayFiltros() ? 'Ningún movimiento coincide con los filtros.' : 'Aún no hay movimientos este mes.')
             : 'Aún no hay movimientos aquí.';
-        vacio.querySelector('[data-accion="agregar"]').hidden = estado.todos.length > 0;
+        vacio.querySelector('[data-accion="agregar"]').hidden = estado.todos.length > 0 && hayFiltros();
         alCambiarFiltros();
     }
 
@@ -292,7 +292,16 @@ function crearListaMovimientos(raiz, { periodo = 'todo', selectorCuenta = false,
             alAgregar();
         }
     });
-    ['texto', 'categoria', 'presupuesto', 'desde', 'hasta'].forEach((nombre) => f(nombre).addEventListener('input', () => {
+    // La búsqueda espera a que se deje de escribir un momento, para no redibujar la lista en cada letra
+    let esperaBusqueda;
+    f('texto').addEventListener('input', () => {
+        clearTimeout(esperaBusqueda);
+        esperaBusqueda = setTimeout(() => {
+            estado.maximo = PASO_PAGINA;
+            pintar();
+        }, 120);
+    });
+    ['categoria', 'presupuesto', 'desde', 'hasta'].forEach((nombre) => f(nombre).addEventListener('input', () => {
         estado.maximo = PASO_PAGINA;
         pintar();
     }));
@@ -366,8 +375,8 @@ async function formularioMovimiento(opciones = {}) {
     const puedeTransferir = subcuentas.length > 1;
 
     const html = `
-        <div class="segmentado" role="radiogroup" aria-label="Tipo de movimiento" ${tipos.length === 1 ? 'hidden' : ''}>
-            ${tipos.map((t) => `<button type="button" role="radio" data-tipo="${t}"
+        <div class="segmentado" role="group" aria-label="Tipo de movimiento" ${tipos.length === 1 ? 'hidden' : ''}>
+            ${tipos.map((t) => `<button type="button" data-tipo="${t}"
                 ${t === 'Transferencia' && !puedeTransferir ? 'disabled title="Necesitas al menos dos cuentas o subcuentas"' : ''}>${t}</button>`).join('')}
         </div>
         <div class="campo campo-monto">
@@ -385,8 +394,8 @@ async function formularioMovimiento(opciones = {}) {
         </div>
         <div class="campo" data-solo="transaccion">
             <label>Categoría</label>
-            <div class="categorias" role="radiogroup" aria-label="Categoría">
-                ${CATEGORIAS.map((c) => `<button type="button" role="radio" class="categoria-op" data-categoria="${escapar(c)}" title="${escapar(c)}">
+            <div class="categorias" role="group" aria-label="Categoría">
+                ${CATEGORIAS.map((c) => `<button type="button" class="categoria-op" data-categoria="${escapar(c)}" title="${escapar(c)}">
                     <span class="categoria-icono">${ICONOS_CATEGORIA[c]}</span><span class="categoria-nombre">${escapar(c)}</span></button>`).join('')}
             </div>
         </div>
@@ -450,7 +459,7 @@ async function formularioMovimiento(opciones = {}) {
     function marcarTipo() {
         cont.querySelectorAll('[data-tipo]').forEach((b) => {
             b.classList.toggle('activo', b.dataset.tipo === tipo);
-            b.setAttribute('aria-checked', String(b.dataset.tipo === tipo));
+            b.setAttribute('aria-pressed', String(b.dataset.tipo === tipo));
         });
         const esTransferencia = tipo === 'Transferencia';
         cont.querySelectorAll('[data-solo="transaccion"]').forEach((el) => { el.hidden = esTransferencia; });
@@ -462,7 +471,7 @@ async function formularioMovimiento(opciones = {}) {
     function marcarCategoria() {
         cont.querySelectorAll('[data-categoria]').forEach((b) => {
             b.classList.toggle('activo', b.dataset.categoria === categoria);
-            b.setAttribute('aria-checked', String(b.dataset.categoria === categoria));
+            b.setAttribute('aria-pressed', String(b.dataset.categoria === categoria));
         });
     }
 
@@ -472,15 +481,33 @@ async function formularioMovimiento(opciones = {}) {
         [...selDestino.options].forEach((o) => { o.hidden = o.value === selOrigen.value; });
     }
 
-    // Autocompletar: si la descripción ya se usó antes, se propone su categoría (y su monto, si aún
-    // no se escribió uno); si no, se intenta adivinar la categoría por palabras clave (Uber → Transporte)
-    function sugerir() {
+    const buscarPrevia = () => {
         const texto = normalizar(descripcion.value.trim());
-        if (!texto || categoriaElegida) return;
-        const previa = sugerencias.find((s) => normalizar(s.descripcion) === texto);
+        return texto && sugerencias.find((s) => normalizar(s.descripcion) === texto);
+    };
+
+    // Mientras se escribe solo se propone la categoría: la que tuvo esa descripción la última vez o,
+    // si es nueva, la que se adivine por palabras clave (Uber → Transporte)
+    function sugerir() {
+        if (categoriaElegida) return;
+        categoria = buscarPrevia()?.categoria ?? sugerirCategoria(descripcion.value, 'Otros');
+        marcarCategoria();
+    }
+
+    // Al terminar de escribir la descripción, si ya se usó antes, se proponen también su monto (si no
+    // se escribió uno), su tipo y su subcuenta. Un monto propuesto se quita si la descripción cambia.
+    let montoPropuesto = null;
+    function completar() {
+        if (editando) return;
+        const previa = buscarPrevia();
+        const monto = $('f_cantidad');
+        if (montoPropuesto !== null && monto.value === montoPropuesto) monto.value = '';
+        montoPropuesto = null;
         if (previa) {
-            categoria = previa.categoria;
-            if (!editando && !$('f_cantidad').value) $('f_cantidad').value = previa.cantidad;
+            if (!monto.value) {
+                monto.value = previa.cantidad;
+                montoPropuesto = monto.value;
+            }
             // Sin una subcuenta a la vista (p. ej. desde Inicio), se propone donde se registró la última vez
             if (!subcuentaElegida && subcuentas.some((s) => s.id_subcuenta === previa.id_subcuenta)) {
                 selSub.value = previa.id_subcuenta;
@@ -490,10 +517,7 @@ async function formularioMovimiento(opciones = {}) {
                 tipo = previa.tipo;
                 marcarTipo();
             }
-        } else {
-            categoria = sugerirCategoria(descripcion.value, categoria);
         }
-        marcarCategoria();
     }
 
     cont.querySelectorAll('[data-tipo]').forEach((b) => b.addEventListener('click', () => {
@@ -511,6 +535,16 @@ async function formularioMovimiento(opciones = {}) {
         $('f_fecha').value = hoy(Number(b.dataset.dias));
     }));
     descripcion.addEventListener('input', sugerir);
+    descripcion.addEventListener('change', completar);
+    // Enter sin monto: se propone el de la última vez y se deja a la vista antes de guardar
+    descripcion.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || $('f_cantidad').value) return;
+        e.preventDefault();
+        completar();
+        $('f_cantidad').focus();
+        $('f_cantidad').select();
+    });
+    $('f_cantidad').addEventListener('input', () => { montoPropuesto = null; });
     selSub.addEventListener('change', () => { subcuentaElegida = true; });
     selOrigen.addEventListener('change', sincronizarTransferencia);
     selDestino.addEventListener('change', sincronizarTransferencia);
@@ -522,6 +556,18 @@ async function formularioMovimiento(opciones = {}) {
     marcarCategoria();
     sincronizarTransferencia();
     $('f_cantidad').focus();
+
+    // Tras guardar y seguir en el formulario: saldos y sugerencias al día
+    async function actualizarDatos() {
+        const [nuevas, usadas] = await Promise.all([api.subcuentas.todos(), api.movimientos.sugerencias()]);
+        subcuentas.splice(0, subcuentas.length, ...nuevas);
+        sugerencias.splice(0, sugerencias.length, ...usadas);
+        for (const opcion of [selSub, selOrigen, selDestino].flatMap((sel) => [...sel.options])) {
+            const s = subcuentas.find((x) => String(x.id_subcuenta) === opcion.value);
+            if (s) opcion.textContent = etiquetaSubcuenta(s);
+        }
+        $('listaSugerencias').innerHTML = sugerencias.map((s) => `<option value="${escapar(s.descripcion)}">`).join('');
+    }
 
     async function guardar(otro) {
         const cantidad = parseFloat($('f_cantidad').value);
@@ -565,7 +611,11 @@ async function formularioMovimiento(opciones = {}) {
             $('f_cantidad').value = '';
             descripcion.value = '';
             $('f_desc_transferencia').value = '';
+            montoPropuesto = null;
             categoriaElegida = false;
+            categoria = 'Otros';
+            marcarCategoria();
+            await actualizarDatos();
             $('f_cantidad').focus();
         }
     }

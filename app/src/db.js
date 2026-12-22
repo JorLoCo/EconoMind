@@ -897,15 +897,32 @@ const reportes = {
     },
 };
 
-// Todas las transacciones con su cuenta, subcuenta y presupuesto, para exportar
-const todasLasTransacciones = () => consultar(`
+// Todos los movimientos con su cuenta, subcuenta y presupuesto, para exportar. Cada transferencia
+// ocupa dos filas (lo que sale de una cuenta, en negativo, y lo que entra en la otra), así que la
+// suma por cuenta coincide con lo que se movió en ella.
+const todosLosMovimientos = () => {
+    const transferencia = (propia, otra, signo, texto) => `
+        SELECT c.nombre, CASE WHEN s.principal = 1 THEN '' ELSE s.nombre END, NULL, tr.fecha,
+               CASE WHEN tr.descripcion = '' THEN '' ELSE tr.descripcion || ' · ' END || '${texto} ' || co.nombre
+                   || CASE WHEN o.principal = 1 THEN '' ELSE ' › ' || o.nombre END,
+               '', 'Transferencia', ${signo} * tr.cantidad, 1, tr.id_transferencia
+        FROM transferencia tr
+        JOIN subcuenta s ON s.id_subcuenta = tr.${propia}
+        JOIN cuenta c ON c.id_cuenta = s.id_cuenta
+        JOIN subcuenta o ON o.id_subcuenta = tr.${otra}
+        JOIN cuenta co ON co.id_cuenta = o.id_cuenta`;
+    return consultar(`
     SELECT c.nombre AS cuenta, CASE WHEN s.principal = 1 THEN '' ELSE s.nombre END AS subcuenta, p.nombre AS presupuesto,
-           t.fecha, t.descripcion, t.categoria, t.tipo, t.cantidad
+           t.fecha AS fecha, t.descripcion AS descripcion, t.categoria AS categoria, t.tipo AS tipo, t.cantidad AS cantidad,
+           0 AS orden, t.id_transaccion AS id
     FROM transaccion t
     JOIN subcuenta s ON s.id_subcuenta = t.id_subcuenta
     JOIN cuenta c ON c.id_cuenta = s.id_cuenta
     LEFT JOIN presupuesto p ON p.id_presupuesto = t.id_presupuesto
-    ORDER BY t.fecha, t.id_transaccion`);
+    UNION ALL ${transferencia('id_subcuenta_origen', 'id_subcuenta_destino', -1, 'Transferencia a')}
+    UNION ALL ${transferencia('id_subcuenta_destino', 'id_subcuenta_origen', 1, 'Transferencia desde')}
+    ORDER BY fecha, orden, id, cantidad`);
+};
 
 // Transacciones (sin transferencias) entre dos fechas incluidas, con su cuenta y subcuenta; las más
 // recientes primero. Solo lectura, para el asistente (no se expone como canal IPC).
@@ -936,7 +953,7 @@ module.exports = {
     abrir,
     // Cada grupo se expone a la interfaz como canales IPC "grupo:operación" (ver main.js)
     grupos: { cuentas, subcuentas, transferencias, presupuestos, transacciones, movimientos, metas, aportes, recurrentes, reportes },
-    todasLasTransacciones,
+    todosLosMovimientos,
     transaccionesEntre,
     transferenciasEntre,
     ruta: () => dbPath,

@@ -64,7 +64,27 @@ function crearVentana() {
             devTools: !app.isPackaged,
         },
     });
+    manejarZoom(win.webContents);
     win.loadURL(`${ORIGEN}/index.html`);
+}
+
+// Zoom con Ctrl y +, − o 0, y con Ctrl + rueda (sin menú, Electron no trae estos atajos)
+const ZOOM_MINIMO = 0.75;
+const ZOOM_MAXIMO = 2;
+
+function manejarZoom(contenido) {
+    const ajustar = (paso) => {
+        const factor = paso === 0 ? 1 : contenido.getZoomFactor() + paso;
+        contenido.setZoomFactor(Math.min(ZOOM_MAXIMO, Math.max(ZOOM_MINIMO, Math.round(factor * 100) / 100)));
+    };
+    contenido.on('before-input-event', (e, tecla) => {
+        if (tecla.type !== 'keyDown' || !tecla.control || tecla.alt || tecla.meta) return;
+        const paso = { '+': 0.1, '=': 0.1, '-': -0.1, 0: 0 }[tecla.key];
+        if (paso === undefined) return;
+        e.preventDefault();
+        ajustar(paso);
+    });
+    contenido.on('zoom-changed', (_e, direccion) => ajustar(direccion === 'in' ? 0.1 : -0.1));
 }
 
 // Solo se aceptan mensajes IPC de nuestra propia interfaz
@@ -100,9 +120,9 @@ function registrarIpc() {
         if (remitenteValido(evento)) shell.showItemInFolder(db.ruta());
     });
     manejarGuardado('app:exportarCsv', {
-        nombre: `economind-transacciones-${hoy()}.csv`,
+        nombre: `economind-movimientos-${hoy()}.csv`,
         filtros: [{ name: 'CSV (Excel)', extensions: ['csv'] }],
-        escribir: (destino) => fs.writeFileSync(destino, generarCsv(db.todasLasTransacciones()), 'utf8'),
+        escribir: (destino) => fs.writeFileSync(destino, generarCsv(db.todosLosMovimientos()), 'utf8'),
     });
     manejarGuardado('app:respaldar', {
         nombre: `economind-respaldo-${hoy()}.sqlite`,
@@ -186,6 +206,7 @@ function registrarAsistente() {
     manejar('asistente:conversacion', () => asistente.conversacion());
     manejar('asistente:cancelar', () => asistente.cancelar());
     manejar('asistente:reiniciar', () => asistente.reiniciar());
+    manejar('asistente:restaurar', () => asistente.restaurar());
     manejar('asistente:config', () => asistente.config());
     manejar('asistente:guardarConfig', (c) => asistente.guardarConfig(c));
     manejar('asistente:modelos', (url) => {
@@ -242,7 +263,7 @@ function revisarRecurrentes() {
     const limite = hoy(DIAS_AVISO);
     const proximos = db.grupos.recurrentes.listar().filter((r) => r.proxima <= limite);
     if (proximos.length) {
-        notificar('Pagos próximos', proximos.map((r) => `${r.descripcion} (${cuando(r.proxima)})`).join(', '));
+        notificar('Próximos movimientos', proximos.map((r) => `${r.descripcion} (${cuando(r.proxima)})`).join(', '));
     }
 }
 

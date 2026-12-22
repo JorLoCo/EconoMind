@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('api', Object.freeze({
         conversacion: () => invocar('asistente:conversacion'),
         cancelar: () => invocar('asistente:cancelar'),
         reiniciar: () => invocar('asistente:reiniciar'),
+        // Recupera la conversación que borró el último reiniciar()
+        restaurar: () => invocar('asistente:restaurar'),
         config: () => invocar('asistente:config'),
         guardarConfig: (config) => invocar('asistente:guardarConfig', config),
         modelos: (url) => invocar('asistente:modelos', url),

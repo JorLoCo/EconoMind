@@ -107,7 +107,7 @@ function tarjetaMeta(meta) {
                             <li data-aporte="${a.id_aporte}">
                                 <span>${formatoFecha(a.fecha)}</span>
                                 <span class="${a.cantidad < 0 ? 'gasto' : 'ingreso'}">${a.cantidad > 0 ? '+' : ''}${moneda.format(a.cantidad)}</span>
-                                <button class="icono-btn visible" data-accion="borrarAporte" title="Eliminar">✕</button>
+                                <button class="icono-btn visible" data-accion="borrarAporte" title="Eliminar" aria-label="Eliminar el movimiento del ${formatoFecha(a.fecha)}">✕</button>
                             </li>`).join('')}
                     </ul>
                 </details>` : ''}
@@ -140,7 +140,7 @@ async function formularioMeta(meta) {
         const datos = { ...v, id_subcuenta: v.id_subcuenta ? Number(v.id_subcuenta) : null };
         if (meta) await api.metas.editar({ ...datos, id_meta: meta.id_meta });
         else await api.metas.agregar(datos);
-        await cargarMetas();
+        await refrescarVista();
     });
 }
 
@@ -162,7 +162,7 @@ function formularioAporte(meta, signo) {
             return `Solo hay ${moneda.format(meta.disponible)} disponibles en ${nombreSubcuenta(meta)}.`;
         }
         await api.aportes.agregar({ id_meta: meta.id_meta, cantidad: v.cantidad * signo, fecha: v.fecha });
-        await cargarMetas();
+        await refrescarVista();
         mostrarAviso(`${retiro ? 'Retiraste' : 'Aportaste'} ${moneda.format(v.cantidad)} ${retiro ? 'de' : 'a'} "${meta.nombre}".`);
     }, { textoGuardar: retiro ? 'Retirar' : 'Aportar' });
 }
@@ -176,7 +176,7 @@ async function eliminarMeta(meta) {
     });
     if (!ok) return;
     await api.metas.eliminar(meta.id_meta);
-    await cargarMetas();
+    await refrescarVista();
     mostrarAviso(`Se eliminó la meta "${meta.nombre}".`);
 }
 
@@ -185,11 +185,11 @@ async function eliminarAporte(id) {
     const meta = metasCache.find((m) => m.aportes.some((a) => a.id_aporte === id));
     const aporte = meta.aportes.find((a) => a.id_aporte === id);
     await api.aportes.eliminar(id);
-    await cargarMetas();
+    await refrescarVista();
     mostrarAviso(`Se eliminó un ${aporte.cantidad < 0 ? 'retiro' : 'aporte'} de ${moneda.format(Math.abs(aporte.cantidad))}.`, {
         deshacer: async () => {
             await api.aportes.agregar({ id_meta: meta.id_meta, cantidad: aporte.cantidad, fecha: aporte.fecha });
-            await cargarMetas();
+            await refrescarVista();
         },
     });
 }

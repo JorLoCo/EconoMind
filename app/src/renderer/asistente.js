@@ -48,7 +48,7 @@ function markdownSeguro(texto) {
 // ---------------- Mensajes ----------------
 // Solo se baja al final si ya se estaba viendo el final (para no interrumpir si se sube a leer)
 function alFinal(forzar = false) {
-    const c = $('contenido');
+    const c = zonaDesplazable();
     if (forzar || c.scrollHeight - c.scrollTop - c.clientHeight < 120) c.scrollTop = c.scrollHeight;
 }
 
@@ -263,10 +263,19 @@ $('chatRapidos').addEventListener('click', (e) => {
 });
 
 $('btnChatNuevo').addEventListener('click', async () => {
+    const mensajes = [...$('chatMensajes').childNodes];
     await api.asistente.reiniciar();
-    $('chatMensajes').innerHTML = '';
+    $('chatMensajes').replaceChildren();
     $('chatVacio').hidden = false;
     $('chatTexto').focus();
+    if (!mensajes.length) return;
+    mostrarAviso('Se borró la conversación anterior.', {
+        deshacer: async () => {
+            await api.asistente.restaurar();
+            $('chatMensajes').prepend(...mensajes);
+            $('chatVacio').hidden = true;
+        },
+    });
 });
 
 $('btnChatModelo').addEventListener('click', () => elegirModelo());

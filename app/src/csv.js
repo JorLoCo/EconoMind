@@ -13,6 +13,7 @@ function generarCsv(filas) {
     };
     const lineas = filas.map((t) => [
         t.fecha, celda(t.cuenta), celda(t.subcuenta), celda(t.presupuesto), celda(t.descripcion), celda(t.categoria), t.tipo,
+        // Las filas de una transferencia ya traen su signo: sale de una cuenta y entra en otra
         (t.tipo === 'Gasto' ? -t.cantidad : t.cantidad).toFixed(2),
     ].join(','));
     // El BOM hace que Excel reconozca los acentos (UTF-8)

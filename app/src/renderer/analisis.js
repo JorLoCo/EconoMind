@@ -78,7 +78,8 @@ function pintarCategorias(porCategoria) {
     const total = porCategoria.reduce((s, c) => s + c.total, 0);
     const maximo = porCategoria[0].total;
     cont.innerHTML = porCategoria.map((c, i) => `
-        <div class="barra-h-fila" tabindex="0" data-i="${i}">
+        <div class="barra-h-fila" tabindex="0" data-i="${i}" role="img"
+             aria-label="${escapar(c.categoria)}: ${moneda.format(c.total)}, ${Math.round((c.total / total) * 100)}% del gasto, ${c.movimientos} ${c.movimientos === 1 ? 'movimiento' : 'movimientos'}">
             <span class="barra-h-etiqueta">${escapar(c.categoria)}</span>
             <span class="barra-h-pista"><span class="barra-h serie-gastos" data-ancho="${(c.total / maximo) * 100}"></span></span>
             <span class="barra-h-valor">${moneda.format(c.total)} <small>${Math.round((c.total / total) * 100)}%</small></span>
@@ -130,14 +131,15 @@ function pintarMeses() {
     const banda = areaAncho / datos.length;
     const grosor = Math.min(20, (banda - 12) / 2);
 
-    let svg = `<svg width="${ancho}" height="${alto}" role="img" aria-label="Ingresos y gastos de los últimos 12 meses">`;
+    let svg = `<svg width="${ancho}" height="${alto}" role="group" aria-label="Ingresos y gastos de los últimos 12 meses">`;
     for (const v of marcas) {
         svg += `<line class="rejilla" x1="${m.izquierda}" x2="${ancho - m.derecha}" y1="${y(v)}" y2="${y(v)}"/>`;
         svg += `<text class="eje" x="${m.izquierda - 8}" y="${y(v) + 4}" text-anchor="end">${escapar(compacto.format(v))}</text>`;
     }
     datos.forEach((d, i) => {
         const centro = m.izquierda + banda * i + banda / 2;
-        svg += `<rect class="zona" data-i="${i}" tabindex="0" x="${m.izquierda + banda * i}" y="${m.arriba}" width="${banda}" height="${areaAlto}"/>`;
+        svg += `<rect class="zona" data-i="${i}" tabindex="0" role="img"
+            aria-label="${escapar(nombreMes(d.mes, true))}: ingresos ${moneda.format(d.ingresos)}, gastos ${moneda.format(d.gastos)}" x="${m.izquierda + banda * i}" y="${m.arriba}" width="${banda}" height="${areaAlto}"/>`;
         // 2px de separación entre las dos columnas del mes
         svg += columna(centro - grosor - 1, y(d.ingresos), grosor, y(0) - y(d.ingresos), 'serie-ingresos');
         svg += columna(centro + 1, y(d.gastos), grosor, y(0) - y(d.gastos), 'serie-gastos');

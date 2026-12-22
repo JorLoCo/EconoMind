@@ -820,6 +820,7 @@ function crearAsistente({ db, carpetaDatos }) {
     let sesion = 0;
     // historial: lo que se reenvía al modelo; mensajes: lo que se ve en el chat
     let { historial, mensajes } = cargarConversacion();
+    let anterior = null; // la conversación que borró reiniciar(), por si se deshace
 
     function cargarConversacion() {
         try {
@@ -1091,10 +1092,20 @@ function crearAsistente({ db, carpetaDatos }) {
         cancelar: () => controlador?.abort(),
 
         reiniciar() {
+            anterior = { historial, mensajes };
             sesion++;
             controlador?.abort();
             historial = [];
             mensajes = [];
+            guardarConversacion();
+        },
+
+        // Deshace el último reiniciar(); lo que se haya preguntado después queda a continuación
+        restaurar() {
+            if (!anterior) return;
+            historial = [...anterior.historial, ...historial].slice(-MAX_HISTORIAL);
+            mensajes = [...anterior.mensajes, ...mensajes].slice(-MAX_MENSAJES_GUARDADOS);
+            anterior = null;
             guardarConversacion();
         },
     };
