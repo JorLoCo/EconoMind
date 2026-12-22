@@ -17,6 +17,22 @@ economind-respaldo-*
 *.qif
 *.pdf
 
+# Copias de la base de datos y archivos que crea la app
+*.sqlite.*
+*.db-*
+asistente.json
+asistente-conversacion.json
+apariencia.json
+
+# Modelos de IA
+*.gguf
+*.safetensors
+
+# Notas locales
+CLAUDE.md
+NOTAS*.md
+notas/
+
 # Variables de entorno y credenciales
 .env
 .env.*

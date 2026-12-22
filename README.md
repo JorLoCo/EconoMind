@@ -91,6 +91,22 @@ cuenta.
 
 ![Gasto por categoría e ingresos y gastos por mes](docs/capturas/analisis.png)
 
+### Asistente
+Responde preguntas sobre tus finanzas con un modelo de IA que corre en tu computadora, por medio de
+[LM Studio](https://lmstudio.ai). Es opcional: el resto de la app funciona sin él.
+
+- Busca movimientos, compara periodos, resume el mes, revisa saldos y metas, estima con cuánto
+  terminarás el mes, simula recortes de gasto y sugiere categorías.
+- Solo consulta tus datos, nunca los cambia. Debajo de cada respuesta puedes ver los datos que
+  consultó.
+- El botón **Explícame esto** de Análisis le pide explicar el periodo y la cuenta que estás viendo.
+- Solo acepta servidores en tu misma computadora.
+
+**Para usarlo:**
+1. Instala LM Studio y descarga un modelo que sepa usar herramientas, como Qwen 3.5.
+2. En LM Studio, enciende el servidor local (pestaña **Developer → Start server**).
+3. En la pestaña **Asistente** de EconoMind, pulsa **Modelo** y elige el que descargaste.
+
 ### Importar y exportar
 - **Importar CSV** del banco: eliges qué columna corresponde a cada dato, la app sugiere la
   categoría y omite los movimientos que ya estaban registrados.
@@ -104,7 +120,8 @@ Iconos de [Phosphor Icons](https://phosphoricons.com) (licencia MIT).
 
 ## Instalación y uso
 
-**Requisitos:** Windows y [Node.js](https://nodejs.org/) 20 o superior.
+**Requisitos:** Windows y [Node.js](https://nodejs.org/) 22.12 o superior. Para el asistente,
+también LM Studio (opcional).
 
 ```bash
 cd app
@@ -122,6 +139,8 @@ npm run dist    # genera el instalador .exe en app/dist/
   proyecto**, así que nunca se sube al repositorio. El menú **⚙ → Abrir carpeta de datos** abre esa
   carpeta.
 - **Respaldar** (menú ⚙) guarda una copia de la base de datos donde elijas.
+- La conversación con el asistente se guarda en esa misma carpeta, en `asistente-conversacion.json`.
+  **Respaldar** no la incluye.
 - **Para restaurar un respaldo:** cierra la app y copia el archivo en la carpeta de datos con el
   nombre `economind.sqlite`.
 - Cada vez que se abre, la app revisa la integridad de la base de datos y guarda una copia de la
@@ -141,10 +160,13 @@ EconoMind/
 │   │   ├── db.js             base de datos SQLite (sql.js) y toda la lógica de saldos
 │   │   ├── validar.js        valida todo lo que llega de la interfaz
 │   │   ├── fechas.js         cálculo de fechas de los recurrentes
+│   │   ├── asistente.js      consultas del asistente y conexión con LM Studio
 │   │   ├── csv.js            leer y generar CSV
 │   │   └── renderer/         interfaz
 │   │       ├── index.html, styles.css
 │   │       ├── comun.js      utilidades, ventanas modales, avisos y pestañas
+│   │       ├── iconos.js     iconos de Phosphor
+│   │       ├── asistente.js  chat del asistente
 │   │       ├── app.js        cuentas, subcuentas, presupuestos y cuadrar saldo; arranca la app
 │   │       ├── inicio.js, movimientos.js, analisis.js
 │   │       └── metas.js, recurrentes.js, importar.js
@@ -178,5 +200,5 @@ las bases de datos antiguas se actualizan solas al abrirlas, sin perder datos.
 
 EconoMind empezó como una página web con PHP y MySQL pensada para XAMPP. Después se rehízo como app
 de escritorio local, que es la versión activa, en [`app/`](app/). Los archivos de la versión web
-siguen en la raíz sin modificar, como referencia; en [IDEA_ORIGINAL.md](IDEA_ORIGINAL.md) se
+siguen en la raíz como referencia; en [IDEA_ORIGINAL.md](IDEA_ORIGINAL.md) se
 explica cómo funcionaban.

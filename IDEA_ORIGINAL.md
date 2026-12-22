@@ -1,7 +1,7 @@
 # EconoMind — idea original (versión web)
 
 > Este archivo documenta cómo era EconoMind antes de pasar a app de escritorio.
-> Los archivos de la versión web se dejaron **tal cual, sin modificar**, como vestigio.
+> Los archivos de la versión web se conservan como referencia.
 > La app activa ahora vive en la carpeta [`app/`](app/).
 
 ## La idea
@@ -24,14 +24,13 @@ Jerarquía de datos: **Usuario → Cuentas → Presupuestos → Transacciones**.
 | `registro.html`, `registro.js`, `css/registro.css` | Formulario de registro (solo validaba que las contraseñas coincidieran). |
 | `economind.html`, `economind.js`, `css/economind.css` | La app en sí: seleccionar cuenta → presupuesto → ver/agregar transacciones. |
 | `api/*.php` | API en PHP que hablaba con MySQL (`localhost`, BD `economind`, usuario `root`). Pensada para XAMPP. |
-| `tailwind.config.js` | Configuración de Tailwind (no se llegó a usar en las páginas). |
 
 Tablas MySQL que usaba: `usuario`, `cuenta`, `presupuesto`, `transaccion`.
 El usuario estaba fijo en el código (`ID_USUARIO = 1`); eliminar y editar transacciones no estaban implementados.
 
-## Si algún día se quiere revivir la parte web / multiusuario
+## Limitaciones de la versión web
 
-- El login y registro necesitaban conectarse a un endpoint real (no existe `api/login.php` ni `api/registro.php`).
-- Las consultas PHP concatenaban valores directamente en el SQL: habría que usar *prepared statements*
-  para evitar inyección SQL, y guardar contraseñas con `password_hash()`.
-- La app de escritorio usa el mismo modelo de datos (sin la tabla `usuario`), así que la lógica es trasladable.
+- El inicio de sesión y el registro no se conectaban a un servidor: no existían `api/login.php` ni
+  `api/registro.php`.
+- Las consultas PHP concatenaban valores directamente en el SQL, lo que permite inyección SQL. No es
+  segura para publicarla en un servidor.
