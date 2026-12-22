@@ -139,7 +139,7 @@ kbd {
     cursor: pointer; color: var(--text-color); font-size: 14px; display: flex; flex-direction: column; gap: 2px;
 }
 .menu button:hover { background: var(--surface-soft); }
-.menu-apariencia { padding: 9px 12px 0; font-size: 14px; }
+.menu-apariencia { padding: 9px 12px 0; font-size: 14px; color: var(--text-color); }
 .menu-apariencia .segmentado { margin: 6px 0; }
 .menu .segmentado button { display: block; text-align: center; padding: 6px; font-size: 13px; }
 .menu .segmentado button.activo { background: var(--elegido); }
