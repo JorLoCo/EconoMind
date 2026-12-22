@@ -31,6 +31,9 @@ contextBridge.exposeInMainWorld('api', Object.freeze({
     respaldar: () => invocar('app:respaldar'),
     // Devuelve { nombre, filas } o null si el usuario canceló
     leerCsv: () => invocar('app:leerCsv'),
+    // 'sistema', 'claro' u 'oscuro'
+    tema: () => invocar('app:tema'),
+    guardarTema: (tema) => invocar('app:guardarTema', tema),
     copiar: (texto) => invocar('app:copiar', texto),
     // Asistente con IA local: preguntar(), resumen('AAAA-MM') y explicar() resuelven con
     // { texto, datos } (la respuesta y las consultas que se hicieron);

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, shell, protocol, net, session, dialog, Notification, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, protocol, net, session, dialog, Notification, clipboard, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -53,7 +53,7 @@ function crearVentana() {
         minWidth: 900,
         minHeight: 600,
         title: 'EconoMind',
-        backgroundColor: '#ECF0F1',
+        backgroundColor: nativeTheme.shouldUseDarkColors ? '#12181E' : '#ECF0F1',
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
@@ -66,6 +66,41 @@ function crearVentana() {
     });
     manejarZoom(win.webContents);
     win.loadURL(`${ORIGEN}/index.html`);
+}
+
+// ---- Apariencia ----
+// Clara, oscura o la de Windows. La interfaz solo sigue a prefers-color-scheme; la preferencia se
+// guarda aparte de la base de datos y se aplica antes de abrir la ventana.
+const TEMAS = { sistema: 'system', claro: 'light', oscuro: 'dark' };
+const rutaApariencia = () => path.join(app.getPath('userData'), 'apariencia.json');
+let tema = 'sistema';
+
+function cargarTema() {
+    try {
+        const guardado = JSON.parse(fs.readFileSync(rutaApariencia(), 'utf8')).tema;
+        if (Object.hasOwn(TEMAS, guardado)) tema = guardado;
+    } catch {
+        // Aún no se ha elegido: se sigue a Windows
+    }
+    nativeTheme.themeSource = TEMAS[tema];
+}
+
+function registrarTema() {
+    ipcMain.handle('app:tema', (evento) => (remitenteValido(evento)
+        ? { ok: true, datos: tema } : { ok: false, error: 'Origen no permitido.' }));
+    ipcMain.handle('app:guardarTema', (evento, nuevo) => {
+        if (!remitenteValido(evento)) return { ok: false, error: 'Origen no permitido.' };
+        if (typeof nuevo !== 'string' || !Object.hasOwn(TEMAS, nuevo)) return { ok: false, error: 'Apariencia no válida.' };
+        tema = nuevo;
+        nativeTheme.themeSource = TEMAS[tema];
+        try {
+            fs.writeFileSync(rutaApariencia(), JSON.stringify({ tema }), 'utf8');
+        } catch (err) {
+            console.error('[apariencia]', err);
+            return { ok: false, error: 'No se pudo guardar la apariencia.' };
+        }
+        return { ok: true, datos: tema };
+    });
 }
 
 // Zoom con Ctrl y +, − o 0, y con Ctrl + rueda (sin menú, Electron no trae estos atajos)
@@ -155,6 +190,7 @@ function registrarIpc() {
         }
     });
     registrarAsistente();
+    registrarTema();
 
     // Copiar texto al portapapeles (la interfaz no tiene permiso de hacerlo por sí misma)
     ipcMain.handle('app:copiar', (evento, texto) => {
@@ -306,6 +342,7 @@ function endurecer() {
 async function iniciar() {
     endurecer();
     registrarProtocolo();
+    cargarTema();
     try {
         await db.abrir(app.getPath('userData'));
     } catch (err) {

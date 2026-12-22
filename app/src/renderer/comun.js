@@ -479,3 +479,16 @@ $('btnMenuDatos').addEventListener('click', (e) => {
 document.addEventListener('click', (e) => {
     if (!e.target.closest('#menuDatos')) cerrarMenuDatos();
 });
+
+function marcarTema(tema) {
+    $('selectorTema').querySelectorAll('button').forEach((b) => {
+        b.classList.toggle('activo', b.dataset.tema === tema);
+        b.setAttribute('aria-pressed', String(b.dataset.tema === tema));
+    });
+}
+
+$('selectorTema').addEventListener('click', async (e) => {
+    const elegido = e.target.closest('[data-tema]')?.dataset.tema;
+    if (elegido) marcarTema(await api.guardarTema(elegido));
+});
+api.tema().then(marcarTema);

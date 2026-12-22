@@ -22,6 +22,14 @@
         <div class="menu-contenedor">
             <button class="btn-topbar" id="btnMenuDatos" title="Tus datos: exportar, respaldar" aria-label="Tus datos: exportar, respaldar" aria-haspopup="true" aria-expanded="false" data-icono="ajustes"></button>
             <div class="menu" id="menuDatos" hidden>
+                <div class="menu-apariencia">
+                    <span id="etiquetaApariencia">Apariencia</span>
+                    <div class="segmentado" id="selectorTema" role="group" aria-labelledby="etiquetaApariencia">
+                        <button type="button" data-tema="sistema">Sistema</button>
+                        <button type="button" data-tema="claro">Clara</button>
+                        <button type="button" data-tema="oscuro">Oscura</button>
+                    </div>
+                </div>
                 <button data-accion="exportar">Exportar a Excel (CSV)<small>Todos tus movimientos en un archivo</small></button>
                 <button data-accion="respaldar">Crear respaldo<small>Una copia de todos tus datos</small></button>
                 <button data-accion="carpeta">Abrir carpeta de datos<small>Donde EconoMind guarda todo</small></button>
