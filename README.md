@@ -94,7 +94,13 @@ cuenta.
 ### Importar y exportar
 - **Importar CSV** del banco: eliges qué columna corresponde a cada dato, la app sugiere la
   categoría y omite los movimientos que ya estaban registrados.
-- **Exportar CSV** con todos los movimientos, listo para abrir en Excel.
+- **Exportar CSV** con todos los movimientos, listo para abrir en Excel. Cada transferencia ocupa dos
+  filas: lo que sale de una cuenta y lo que entra en la otra.
+
+### Apariencia
+Clara, oscura o la de Windows, desde el menú de ajustes. El zoom se cambia con Ctrl y +, − o 0.
+
+Iconos de [Phosphor Icons](https://phosphoricons.com) (licencia MIT).
 
 ## Instalación y uso
 
