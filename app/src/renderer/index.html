@@ -20,7 +20,7 @@
         </nav>
         <button class="btn btn-nuevo" id="btnNuevoMovimiento" title="Registrar un gasto, un ingreso o una transferencia (tecla N)">+ Movimiento</button>
         <div class="menu-contenedor">
-            <button class="btn-topbar" id="btnMenuDatos" title="Tus datos: exportar, respaldar" aria-haspopup="true" aria-expanded="false">⚙</button>
+            <button class="btn-topbar" id="btnMenuDatos" title="Tus datos: exportar, respaldar" aria-label="Tus datos: exportar, respaldar" aria-haspopup="true" aria-expanded="false" data-icono="ajustes"></button>
             <div class="menu" id="menuDatos" hidden>
                 <button data-accion="exportar">Exportar a Excel (CSV)<small>Todos tus movimientos en un archivo</small></button>
                 <button data-accion="respaldar">Crear respaldo<small>Una copia de todos tus datos</small></button>
@@ -134,8 +134,8 @@
                             <div><dt>Transferencias</dt><dd id="subTransferencias"></dd></div>
                         </dl>
                         <div class="acciones-panel">
-                            <button class="btn btn-ghost btn-small" id="btnTransferirSubcuenta">⇄ Transferir</button>
-                            <button class="btn btn-ghost btn-small" id="btnCuadrar" title="Si el saldo real de la cuenta no coincide (p. ej. por gastos que no registraste), escribe el real y la diferencia se ajusta aquí">⚖ Cuadrar saldo</button>
+                            <button class="btn btn-ghost btn-small" id="btnTransferirSubcuenta">Transferir</button>
+                            <button class="btn btn-ghost btn-small" id="btnCuadrar" title="Si el saldo real de la cuenta no coincide (p. ej. por gastos que no registraste), escribe el real y la diferencia se ajusta aquí"><span data-icono="cuadrar"></span> Cuadrar saldo</button>
                             <button class="btn-link" id="btnEditarSubcuenta">Editar subcuenta</button>
                             <button class="btn-link peligro" id="btnEliminarSubcuenta">Eliminar subcuenta</button>
                         </div>
@@ -230,7 +230,7 @@
                     </div>
                     <div class="acciones">
                         <button class="btn btn-ghost btn-small" id="btnChatNuevo">Nueva conversación</button>
-                        <button class="btn btn-ghost btn-small" id="btnChatModelo">⚙ Modelo</button>
+                        <button class="btn btn-ghost btn-small" id="btnChatModelo"><span data-icono="ajustes"></span> Modelo</button>
                     </div>
                 </div>
                 <div class="chat-rapidos" id="chatRapidos">
@@ -340,6 +340,7 @@
 
     <div id="avisos" class="avisos"></div>
 
+    <script src="iconos.js"></script>
     <script src="comun.js"></script>
     <script src="importar.js"></script>
     <script src="movimientos.js"></script>

@@ -188,7 +188,7 @@ async function explicarAnalisis() {
 function pintarModelo() {
     $('chatModeloActual').textContent = configAsistente?.modelo
         ? `Modelo: ${configAsistente.modelo} · ${configAsistente.url}`
-        : 'Aún no eliges un modelo: usa ⚙ Modelo.';
+        : 'Aún no eliges un modelo: usa el botón Modelo.';
 }
 
 // Ofrece los modelos que tiene LM Studio. Si no responde (cerrado o con el servidor apagado), se

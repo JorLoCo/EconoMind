@@ -14,13 +14,6 @@ const NOMBRES_COLOR = {
 };
 const COLORES_SUBCUENTA = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948'];
 
-// Un ícono por categoría para reconocer los movimientos de un vistazo, sin leer
-const ICONOS_CATEGORIA = {
-    Comida: '🍽️', Transporte: '🚗', Vivienda: '🏠', Servicios: '💡', Salud: '💊', Entretenimiento: '🎬',
-    Compras: '🛍️', Educación: '🎓', Sueldo: '💼', Otros: '📦',
-};
-const ICONO_TRANSFERENCIA = '⇄';
-
 // El primer color de la paleta que ninguna subcuenta de esa lista esté usando todavía (para
 // sugerir uno distinto al crear una cuenta o un apartado). Si ya se usaron todos, se repiten.
 function colorSugerido(subcuentas) {
@@ -410,7 +403,8 @@ function mostrarAviso(texto, { deshacer = null, error = false, duracion } = {}) 
     const cerrar = document.createElement('button');
     cerrar.className = 'aviso-cerrar';
     cerrar.title = 'Cerrar';
-    cerrar.textContent = '✕';
+    cerrar.setAttribute('aria-label', 'Cerrar');
+    cerrar.innerHTML = icono('cerrar');
     cerrar.addEventListener('click', quitar);
     aviso.append(cerrar);
 

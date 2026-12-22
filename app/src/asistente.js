@@ -984,7 +984,7 @@ function crearAsistente({ db, carpetaDatos }) {
     async function conversar({ etiqueta, pregunta, previas = [] }, alEvento) {
         if (controlador) throw new ErrorAsistente('Espera a que termine la respuesta anterior.');
         const config = leerConfig();
-        if (!config.modelo) throw new ErrorAsistente('Primero elige qué modelo usar con el botón ⚙ Modelo.');
+        if (!config.modelo) throw new ErrorAsistente('Primero elige qué modelo usar con el botón Modelo.');
 
         controlador = new AbortController();
         const signal = AbortSignal.any([controlador.signal, AbortSignal.timeout(TIEMPO_MAXIMO)]);

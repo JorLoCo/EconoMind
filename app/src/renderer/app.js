@@ -190,7 +190,7 @@ function pintarPanelSubcuenta(cuenta, sub) {
     const esApartado = sub && !sub.principal;
     $('btnEditarSubcuenta').hidden = !esApartado;
     $('btnEliminarSubcuenta').hidden = !esApartado;
-    $('btnTransferirSubcuenta').textContent = esApartado ? '⇄ Pasar dinero aquí' : '⇄ Transferir';
+    $('btnTransferirSubcuenta').innerHTML = `${icono('transferir')} ${esApartado ? 'Pasar dinero aquí' : 'Transferir'}`;
     // Se cuadra desde una parte concreta (a ella va el ajuste); desde "toda la cuenta" no
     $('btnCuadrar').hidden = !sub;
 }
@@ -302,8 +302,8 @@ function pintarPresupuestos(sub) {
                 <div class="ppto-head">
                     <strong>${escapar(p.nombre)}</strong>
                     <span class="ppto-acciones">
-                        <button type="button" class="icono-btn" data-accion="editar" title="Editar presupuesto" aria-label="Editar presupuesto ${escapar(p.nombre)}">✎</button>
-                        <button type="button" class="icono-btn" data-accion="eliminar" title="Eliminar presupuesto" aria-label="Eliminar presupuesto ${escapar(p.nombre)}">✕</button>
+                        <button type="button" class="icono-btn" data-accion="editar" title="Editar presupuesto" aria-label="Editar presupuesto ${escapar(p.nombre)}">${icono('editar')}</button>
+                        <button type="button" class="icono-btn" data-accion="eliminar" title="Eliminar presupuesto" aria-label="Eliminar presupuesto ${escapar(p.nombre)}">${icono('cerrar')}</button>
                     </span>
                 </div>
                 <span class="sub">${escapar(cuando)}</span>

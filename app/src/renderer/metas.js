@@ -107,7 +107,7 @@ function tarjetaMeta(meta) {
                             <li data-aporte="${a.id_aporte}">
                                 <span>${formatoFecha(a.fecha)}</span>
                                 <span class="${a.cantidad < 0 ? 'gasto' : 'ingreso'}">${a.cantidad > 0 ? '+' : ''}${moneda.format(a.cantidad)}</span>
-                                <button class="icono-btn visible" data-accion="borrarAporte" title="Eliminar" aria-label="Eliminar el movimiento del ${formatoFecha(a.fecha)}">✕</button>
+                                <button class="icono-btn visible" data-accion="borrarAporte" title="Eliminar" aria-label="Eliminar el movimiento del ${formatoFecha(a.fecha)}">${icono('cerrar')}</button>
                             </li>`).join('')}
                     </ul>
                 </details>` : ''}

@@ -40,12 +40,12 @@ async function cargarRecurrentes() {
             <td>${escapar(r.descripcion)}</td>
             <td>${r.principal ? escapar(r.cuenta) : `<span class="sub">${escapar(r.cuenta)} ›</span> ${escapar(r.subcuenta)}`}</td>
             <td>${r.presupuesto ? escapar(r.presupuesto) : '<span class="muted">—</span>'}</td>
-            <td class="categoria">${ICONOS_CATEGORIA[r.categoria] ?? ''} ${escapar(r.categoria)}</td>
+            <td class="categoria">${icono(r.categoria)} ${escapar(r.categoria)}</td>
             <td>${escapar(r.frecuencia)}</td>
             <td class="num ${r.tipo === 'Gasto' ? 'gasto' : 'ingreso'}">${r.tipo === 'Gasto' ? '−' : '+'}${moneda.format(r.cantidad)}</td>
             <td class="acciones-fila">
-                <button class="icono-btn visible" data-accion="editar" title="Editar" aria-label="Editar ${escapar(r.descripcion)}">✎</button>
-                <button class="icono-btn visible" data-accion="eliminar" title="Dejar de registrar" aria-label="Dejar de registrar ${escapar(r.descripcion)}">✕</button>
+                <button class="icono-btn visible" data-accion="editar" title="Editar" aria-label="Editar ${escapar(r.descripcion)}">${icono('editar')}</button>
+                <button class="icono-btn visible" data-accion="eliminar" title="Dejar de registrar" aria-label="Dejar de registrar ${escapar(r.descripcion)}">${icono('cerrar')}</button>
             </td>
         </tr>`).join('');
     // Clic en la fila o en su botón Editar: editar; en ✕: eliminar

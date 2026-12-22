@@ -32,17 +32,17 @@ function montoConSigno(cantidad, signo) {
 function filaMovimiento(m, i, alcance, { conSubcuenta = true, conFecha = false } = {}) {
     const signo = signoMovimiento(m, alcance);
     const clase = signo < 0 ? 'gasto' : signo > 0 ? 'ingreso' : 'neutro';
-    let icono;
+    let dibujo;
     let titulo;
     const detalle = [];
     if (conFecha) detalle.push(escapar(formatoFecha(m.fecha)));
     if (m.clase === 'transferencia') {
-        icono = ICONO_TRANSFERENCIA;
+        dibujo = icono('transferir');
         titulo = m.descripcion || 'Transferencia';
         detalle.push(`<span class="punto-color" data-color="${m.color_origen}"></span>${escapar(nombreOrigen(m))}`
             + ` → <span class="punto-color" data-color="${m.color_destino}"></span>${escapar(nombreDestino(m))}`);
     } else {
-        icono = ICONOS_CATEGORIA[m.categoria] ?? ICONOS_CATEGORIA.Otros;
+        dibujo = icono(m.categoria);
         titulo = m.descripcion;
         if (conSubcuenta) {
             detalle.push(`<span class="punto-color" data-color="${m.color}"></span>${escapar(nombreSubcuenta(m))}`);
@@ -53,13 +53,13 @@ function filaMovimiento(m, i, alcance, { conSubcuenta = true, conFecha = false }
     return `
         <div class="mov ${m.clase}" data-i="${i}" tabindex="0" role="button"
              title="Clic para editar${m.clase === 'transferencia' ? ' la transferencia' : ''}">
-            <span class="mov-icono ${m.clase === 'transferencia' ? 'es-transferencia' : m.tipo}">${icono}</span>
+            <span class="mov-icono ${m.clase === 'transferencia' ? 'es-transferencia' : m.tipo}">${dibujo}</span>
             <span class="mov-texto">
                 <span class="mov-desc">${escapar(titulo)}</span>
                 <span class="mov-detalle">${detalle.join('<span class="sep">·</span>')}</span>
             </span>
             <span class="mov-monto ${clase}">${montoConSigno(m.cantidad, signo)}</span>
-            <button class="mov-borrar" data-accion="eliminar" title="Eliminar" aria-label="Eliminar ${escapar(titulo)}">✕</button>
+            <button class="mov-borrar" data-accion="eliminar" title="Eliminar" aria-label="Eliminar ${escapar(titulo)}">${icono('cerrar')}</button>
         </div>`;
 }
 
@@ -137,7 +137,7 @@ function crearListaMovimientos(raiz, { periodo = 'todo', selectorCuenta = false,
             ${chips('tipo', TIPOS_FILTRO)}
             <select data-f="categoria" aria-label="Categoría">
                 <option value="">Todas las categorías</option>
-                ${CATEGORIAS.map((c) => `<option value="${escapar(c)}">${ICONOS_CATEGORIA[c]} ${escapar(c)}</option>`).join('')}
+                ${CATEGORIAS.map((c) => `<option value="${escapar(c)}">${escapar(c)}</option>`).join('')}
             </select>
             <select data-f="presupuesto" aria-label="Presupuesto" hidden></select>
             <button type="button" class="btn-link" data-accion="limpiar" hidden>Limpiar filtros</button>
@@ -396,7 +396,7 @@ async function formularioMovimiento(opciones = {}) {
             <label>Categoría</label>
             <div class="categorias" role="group" aria-label="Categoría">
                 ${CATEGORIAS.map((c) => `<button type="button" class="categoria-op" data-categoria="${escapar(c)}" title="${escapar(c)}">
-                    <span class="categoria-icono">${ICONOS_CATEGORIA[c]}</span><span class="categoria-nombre">${escapar(c)}</span></button>`).join('')}
+                    <span class="categoria-icono">${icono(c)}</span><span class="categoria-nombre">${escapar(c)}</span></button>`).join('')}
             </div>
         </div>
         <div class="campo" data-solo="transaccion">
@@ -412,7 +412,7 @@ async function formularioMovimiento(opciones = {}) {
                 <label for="f_origen">Desde (de dónde sale)</label>
                 <select id="f_origen">${opcionesHtml(opcionesSub, origen)}</select>
             </div>
-            <button type="button" class="btn-icono" id="btnIntercambiar" title="Intercambiar origen y destino">⇅</button>
+            <button type="button" class="btn-icono" id="btnIntercambiar" title="Intercambiar origen y destino" aria-label="Intercambiar origen y destino">${icono('intercambiar')}</button>
             <div class="campo">
                 <label for="f_destino">Hacia (a dónde llega)</label>
                 <select id="f_destino">${opcionesHtml(opcionesSub, destino)}</select>
