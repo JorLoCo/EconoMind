@@ -3,6 +3,7 @@
 > Este archivo documenta cómo era EconoMind antes de pasar a app de escritorio.
 > Los archivos de la versión web se conservan como referencia.
 > La app activa ahora vive en la carpeta [`app/`](app/).
+> La versión web nació como proyecto escolar en equipo: el código y el diseño fueron míos, y la parte documental se trabajó en conjunto.
 
 ## La idea
 
